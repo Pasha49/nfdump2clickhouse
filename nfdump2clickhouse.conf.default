@@ -16,12 +16,13 @@ ch_table=nfsen.flows
 # note that you can use different usernames/passwords per watch
 # by adding them per watch as well. If one is specified here
 # but not in a watch section, than these will be used.
-# ch_user=test
+# The default username/password for the CH docker is default/default
+ch_user=default
 
 # password to use for connecting to clickhouse
 # If no password is specified, none will be used
 # See also remarks above
-# ch_password=secret
+ch_password=default
 
 # Clickhouse host, defaults to localhost
 # ch_host=localhost

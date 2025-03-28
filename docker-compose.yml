@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
 
   clickhouse:
@@ -12,13 +10,19 @@ services:
       - ./data:/var/lib/clickhouse/
       - ./log:/var/log/clickhouse-server/
     environment:
-      - TZ=UTC
 #    Clickhouse stores datetime in UTC
 #    But displays in the time zone it is set to
 #    By default this is UTC as well, but if you
 #    want to use a different time zone: Simply
 #    set TZ above to a different value, e.g.
 #      - TZ=Europe/Amsterdam
+      - TZ=UTC
+#    Older image versions allowed anonymous access
+#    (user 'default' without password), newer images do not.
+#    So set this as default (or change to something else)
+#    Make sure it is the same in nfdump2clickhouse.conf!
+      - CLICKHOUSE_USER=default
+      - CLICKHOUSE_PASSWORD=default
     ulimits:
         nofile:
             soft: 262144
