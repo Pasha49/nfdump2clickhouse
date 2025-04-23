@@ -43,6 +43,7 @@ ch_password=default
 
 #[1]
 #watchdir=watch
+# temp_dir is optional. Without the setting, a temporary default file will be created
 #temp_dir=/mnt/tmpfs/
 #stability_delay_seconds = 10
 #stability_max_checks = 15
