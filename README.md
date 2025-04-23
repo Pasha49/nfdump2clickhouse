@@ -316,3 +316,15 @@ Below are some example queries to get started. These assume you are using the re
 *Find all flows starting after 2024-01-01 with a destination IP either 1.2.3.4 or 10.11.12.13 and destination port 100:*
 
 ``` select * from flows where ts>'2024-01-01' and da in ('1.2.3.4', '10.11.12.13') and dp=100;```
+
+## fork instructions
+
+
+Checks whether all data has been written to the database.
+If there was a problem with clickhouse or nfcapd and some data is missing, the script will inform about it.
+
+```
+./check_days.sh               # Checking today and yesterday
+./check_days.sh 2025-04-15    # Checking a certain day
+```
+

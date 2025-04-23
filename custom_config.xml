@@ -1,0 +1,18 @@
+<clickhouse>
+    <timezone>Europe/Amsterdam</timezone>
+    <max_table_size_to_drop>0</max_table_size_to_drop>
+    <max_partition_size_to_drop>0</max_partition_size_to_drop>
+    <mark_cache_size>3147483648</mark_cache_size>
+    <profiles>
+        <default>
+            <max_memory_usage>4G</max_memory_usage>
+            <max_bytes_before_external_group_by>2G</max_bytes_before_external_group_by>
+            <max_bytes_before_external_sort>2G</max_bytes_before_external_sort>
+            <max_block_size>8192</max_block_size>
+            <max_threads>4</max_threads>
+            <max_download_threads>2</max_download_threads>
+            <input_format_parallel_parsing>0</input_format_parallel_parsing>
+            <output_format_parallel_formatting>0</output_format_parallel_formatting>
+        </default>
+    </profiles>
+</clickhouse>
