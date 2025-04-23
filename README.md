@@ -2,6 +2,44 @@
 
 Tooling to insert [nfcapd](https://github.com/phaag/nfdump) files into a clickhouse database.
 
+## Fork Information
+
+This repository is a **fork** of the original `nfdump2clickhouse` project by **poorting**, available at:
+[https://codeberg.org/poorting/nfdump2clickhouse](https://codeberg.org/poorting/nfdump2clickhouse)
+
+
+The primary goal of this fork is to adapt the tool for specific needs and add functionalities.
+
+### Key Modifications in this Fork:
+
+
+*   **Configurable Intermediate Format Conversion:**
+    *   The conversion **CSV** and **Parquet** formats directory is configurable, allowing the use of locations like `/dev/shm` (**tmpfs**) to minimize disk I/O operations.
+*   **Nfdump File Timestamp Check:**
+    *   Implemented checks on nfdump file timestamps to handle potential delays caused by slow network file copying, ensuring more robust processing.
+*   **Optimized ClickHouse Table Schema:**
+    *   Modified the table structure for faster query performance, particularly when filtering on `ts` (timestamp start), `te` (timestamp end), `sa` (source address), `da` (destination address), `sp` (source port), and `dp` (destination port).
+    *   Added the `nsa` (Next-Hop IP Address) field.
+    *   Removed several fields deemed unnecessary for this fork's specific use case.
+    *   Changed partitioning to **daily intervals** (1 day) as data lookups are typically performed within a single day.
+    *   Set a default data **TTL of 1 year**.
+    *   Adjusted column data types to **optimize disk space usage**.
+*   **Enhanced Logging:**
+    *   Increased the verbosity and detail of logging messages for better monitoring and troubleshooting.
+*   **Deferred Protocol Resolution:**
+    *   Removed protocol name resolution (e.g., mapping number 6 to 'TCP') from the data ingestion script. This significantly **reduces database storage requirements**.
+    *   Protocol resolution is now handled dynamically within the **web interface** when querying and displaying data.
+*   **Low-RAM ClickHouse Configuration Support:**
+    *   Included example configurations for running ClickHouse effectively on servers with limited RAM resources.
+*   **Minor Fixes:**
+    *   Incorporated various minor bug fixes and code improvements.
+*   **Data Integrity Check Scripts:**
+    *   Added auxiliary scripts to help verify the continuity of data in the ClickHouse database, specifically for detecting potential time gaps where NetFlow data might be missing.
+*   **Web Interface:**
+    *   Added a web-based user interface for querying, viewing, and analyzing the NetFlow data stored in ClickHouse.
+
+---
+
 ## Introduction
 The [nfdump](https://github.com/phaag/nfdump) / [nfsen](https://github.com/phaag/nfsen) combination is widely used to collect (nfdump), analyze (nfdump) and visualize (nfsen) network traffic. 
 Once setup properly it really helps network and/or security teams in their daily work. 
