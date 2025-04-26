@@ -1,0 +1,23 @@
+services:
+  grafana:
+    image: grafana/grafana
+    environment:
+      - GF_INSTALL_PLUGINS=https://github.com/grafana/clickhouse-datasource/releases/download/v4.8.2/grafana-clickhouse-datasource-4.8.2.linux_amd64.zip;grafana-clickhouse-datasource
+      - CLICK_DB_NAME=nfdump
+      - CLICK_USER=default
+      - CLICK_PASSWORD= #passwd
+    ports:
+      - "3000:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    volumes:
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - ./data:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:3000/login"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
