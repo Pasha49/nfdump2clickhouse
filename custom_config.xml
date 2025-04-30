@@ -3,6 +3,7 @@
     <max_table_size_to_drop>0</max_table_size_to_drop>
     <max_partition_size_to_drop>0</max_partition_size_to_drop>
     <mark_cache_size>3147483648</mark_cache_size>
+    <dictionaries_config>/etc/clickhouse-server/asn_dictionary.xml</dictionaries_config>
     <profiles>
         <default>
             <max_memory_usage>4G</max_memory_usage>
@@ -15,4 +16,7 @@
             <output_format_parallel_formatting>0</output_format_parallel_formatting>
         </default>
     </profiles>
+    <query_thread_log remove="1" />
+    <asynchronous_metric_log remove="1"/>
+    <metric_log remove="1"/>
 </clickhouse>

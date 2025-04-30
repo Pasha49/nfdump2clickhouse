@@ -1,0 +1,36 @@
+<dictionaries>
+    <dictionary>
+        <name>asn_data</name>
+        <source>
+            <file>
+                <path>/opt/conv_geolite2-asn-ipv4-num.csv</path>
+                <format>CSVWithNames</format>
+            </file>
+        </source>
+        <layout>
+            <ip_trie />
+        </layout>
+        <structure>
+            <key>
+                <attribute>
+                    <name>network</name>
+                    <type>String</type>
+                </attribute>
+            </key>
+            <attribute>
+                <name>autonomous_system_number</name>
+                <type>UInt32</type>
+                <null_value>0</null_value>
+            </attribute>
+            <attribute>
+                <name>autonomous_system_organization</name>
+                <type>String</type>
+                <null_value>Unknown</null_value>
+            </attribute>
+        </structure>
+        <lifetime>
+            <min>86400</min>
+            <max>90000</max>
+        </lifetime>
+    </dictionary>
+</dictionaries>
