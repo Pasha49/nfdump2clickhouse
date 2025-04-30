@@ -18,9 +18,198 @@
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
-  "id": 10,
+  "id": 1,
   "links": [],
   "panels": [
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "PDEE91DDB90597936"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "applyToRow": true,
+              "mode": "basic",
+              "type": "color-background",
+              "wrapText": false
+            },
+            "filterable": true,
+            "inspect": false
+          },
+          "fieldMinMax": false,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#73BF69"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Flows"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "locale"
+              },
+              {
+                "id": "custom.width",
+                "value": 131
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "age_seconds"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "yellow"
+                    },
+                    {
+                      "color": "green",
+                      "value": 800
+                    },
+                    {
+                      "color": "transparent",
+                      "value": 86400
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "enablePagination": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": true
+        },
+        "showHeader": true,
+        "sortBy": []
+      },
+      "pluginVersion": "11.6.1",
+      "targets": [
+        {
+          "builderOptions": {
+            "aggregates": [],
+            "columns": [
+              {
+                "alias": "pr",
+                "custom": false,
+                "name": "pr",
+                "type": "UInt8"
+              }
+            ],
+            "database": "nfdump",
+            "filters": [],
+            "groupBy": [],
+            "limit": 1000,
+            "meta": {},
+            "mode": "list",
+            "orderBy": [],
+            "queryType": "table",
+            "table": "flows"
+          },
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "meta": {
+            "builderOptions": {
+              "aggregates": [],
+              "columns": [
+                {
+                  "alias": "pr",
+                  "custom": false,
+                  "name": "pr",
+                  "type": "UInt8"
+                }
+              ],
+              "database": "nfdump",
+              "filters": [],
+              "groupBy": [],
+              "limit": 1000,
+              "meta": {},
+              "mode": "list",
+              "orderBy": [],
+              "queryType": "table",
+              "table": "flows"
+            }
+          },
+          "pluginVersion": "4.8.2",
+          "queryType": "table",
+          "rawSql": "SELECT\n    partition,\n    count() AS parts,                           \n    sum(rows) AS rows,                          \n    sum(bytes_on_disk) AS size_bytes,           \n    formatReadableSize(size_bytes) AS size_readable, \n    max(modification_time) AS last_modified,     \n    dateDiff('second', max(modification_time), now()) AS age_seconds\nFROM system.parts\nWHERE\n    (database = 'nfdump')                       \n    AND (`table` = 'flows')                     \n    AND active                                  \nGROUP BY\n    partition                                   \nORDER BY\n    partition ASC;",
+          "refId": "A"
+        }
+      ],
+      "title": "Date, flows, size",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "parts": true,
+              "size_bytes": true
+            },
+            "includeByName": {},
+            "indexByName": {
+              "partition": 0,
+              "parts": 4,
+              "rows": 1,
+              "size_bytes": 2,
+              "size_readable": 3
+            },
+            "renameByName": {
+              "partition": "Data = partition name",
+              "parts": "Parts",
+              "rows": "Flows",
+              "size_bytes": "",
+              "size_readable": "Disk size"
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
     {
       "datasource": {
         "type": "grafana-clickhouse-datasource",
@@ -66,16 +255,52 @@
                 "value": "locale"
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "elapsed"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 107
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "query"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 860
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "normalized_query_hash"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 247
+              }
+            ]
           }
         ]
       },
       "gridPos": {
         "h": 9,
         "w": 12,
-        "x": 0,
+        "x": 12,
         "y": 0
       },
-      "id": 1,
+      "id": 15,
       "options": {
         "cellHeight": "sm",
         "footer": {
@@ -85,9 +310,10 @@
           "reducer": [
             "sum"
           ],
-          "show": true
+          "show": false
         },
-        "showHeader": true
+        "showHeader": true,
+        "sortBy": []
       },
       "pluginVersion": "11.6.1",
       "targets": [
@@ -142,7 +368,7 @@
           },
           "pluginVersion": "4.8.2",
           "queryType": "table",
-          "rawSql": "    SELECT\n        partition,\n        count() AS parts,\n        sum(rows) AS rows,\n        sum(bytes_on_disk) AS size_bytes,         \n        formatReadableSize(size_bytes) AS size_readable -- Format bytes human-readable\n    FROM system.parts\n    WHERE (database = 'nfdump') AND (`table` = 'flows') AND active \n    GROUP BY partition\n    ORDER BY partition ASC\n",
+          "rawSql": "SELECT elapsed,normalized_query_hash,query FROM system.processes;",
           "refId": "A"
         }
       ],
@@ -176,1118 +402,2420 @@
       "type": "table"
     },
     {
-      "datasource": {
-        "type": "grafana-clickhouse-datasource",
-        "uid": "PDEE91DDB90597936"
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
       },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
+      "id": 22,
+      "panels": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
           },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "right",
-            "fillOpacity": 80,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 1,
+                "pointSize": 5,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              }
             },
-            "lineWidth": 2,
-            "scaleDistribution": {
-              "type": "linear"
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 10
+          },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
             },
-            "thresholdsStyle": {
-              "mode": "off"
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
             }
           },
-          "mappings": [
+          "pluginVersion": "11.6.1",
+          "targets": [
             {
+              "editorType": "sql",
+              "format": 0,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "timeseries",
+              "rawSql": "\nSELECT\n    $__timeInterval(ts) AS time,\n    count() AS row_count\nFROM\n    nfdump.flows\nWHERE\n    $__timeFilter(ts)\nGROUP BY\n    time\nORDER BY\n    time ASC;",
+              "refId": "A"
+            }
+          ],
+          "timeFrom": "24h",
+          "title": "Flows per time",
+          "type": "timeseries"
+        }
+      ],
+      "title": "Netflow, db",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 10
+      },
+      "id": 20,
+      "panels": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "fillOpacity": 62,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "lineWidth": 2,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 17,
+            "w": 24,
+            "x": 0,
+            "y": 180
+          },
+          "id": 19,
+          "interval": "5m",
+          "options": {
+            "barRadius": 0,
+            "barWidth": 0.97,
+            "colorByField": "pr",
+            "fullHighlight": false,
+            "groupWidth": 0.7,
+            "legend": {
+              "calcs": [
+                "last",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "right",
+              "showLegend": true,
+              "sortBy": "Last",
+              "sortDesc": true,
+              "width": 400
+            },
+            "orientation": "auto",
+            "showValue": "auto",
+            "stacking": "normal",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            },
+            "xField": "time",
+            "xTickLabelRotation": 0,
+            "xTickLabelSpacing": 100
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 0,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "timeseries",
+              "rawSql": "WITH\n    top_asns AS (\n        SELECT\n            dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_org_for_ranking,\n            sum(ibyt) AS total_asn_bytes \n        FROM nfdump.flows\n        WHERE\n            $__timeFilter(ts)           \n            AND NOT (\n                isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n                isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n                isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n            )\n            AND asn_org_for_ranking NOT LIKE 'Unknown%'\n        GROUP BY\n            asn_org_for_ranking         \n        ORDER BY\n            total_asn_bytes DESC        \n        LIMIT 30                        \n    )\nSELECT\n    $__timeInterval(ts)AS time,\n    dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS source_organization,\n    sum(ibyt) AS ASN_b      \nFROM nfdump.flows\nWHERE\n    $__timeFilter(ts)                   \n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\n    AND source_organization IN (SELECT asn_org_for_ranking FROM top_asns)\nGROUP BY\n    time,                        \n    source_organization         \nORDER BY\n    time ASC,                   \n    source_organization ASC;",
+              "refId": "A"
+            }
+          ],
+          "title": "ASN time top 30",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {}
+            }
+          ],
+          "type": "barchart"
+        }
+      ],
+      "title": "ASN Charts",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 11
+      },
+      "id": 14,
+      "panels": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "fillOpacity": 62,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "lineWidth": 2,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "bytes UDP"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "light-blue",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "bytes TCP"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "light-orange",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "bytes GRE"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "semi-dark-green",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "bytes ICMP"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "purple",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "bytes IPv4"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "dark-red",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 198
+          },
+          "id": 6,
+          "interval": "3m",
+          "options": {
+            "barRadius": 0,
+            "barWidth": 0.97,
+            "colorByField": "pr",
+            "fullHighlight": false,
+            "groupWidth": 0.7,
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "orientation": "vertical",
+            "showValue": "auto",
+            "stacking": "normal",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            },
+            "xField": "time",
+            "xTickLabelRotation": 0,
+            "xTickLabelSpacing": 100
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 0,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "timeseries",
+              "rawSql": "SELECT\n    $__timeInterval(ts)AS time,\n        CASE pr\n        WHEN 1 THEN 'ICMP'\n        WHEN 6 THEN 'TCP'\n        WHEN 17 THEN 'UDP'\n        WHEN 4 THEN 'IPv4'  \n        WHEN 47 THEN 'GRE'\n        WHEN 41 THEN 'IPv6'\n        ELSE toString(pr)\n    END AS protocol_name,\n    sum(ibyt) AS bytes\nFROM nfdump.flows\nWHERE $__timeFilter(ts)\nGROUP BY time, protocol_name\nORDER BY time ASC, protocol_name;",
+              "refId": "A"
+            }
+          ],
+          "timeShift": "30m",
+          "title": "Ptotocols/bytes",
+          "type": "barchart"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "right",
+                "fillOpacity": 59,
+                "gradientMode": "hue",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "lineWidth": 2,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [
+                {
+                  "options": {
+                    "1": {
+                      "index": 2,
+                      "text": "ICMP"
+                    },
+                    "4": {
+                      "index": 3,
+                      "text": "IPv4"
+                    },
+                    "6": {
+                      "index": 0,
+                      "text": "TCP"
+                    },
+                    "17": {
+                      "index": 1,
+                      "text": "UDP"
+                    },
+                    "41": {
+                      "index": 4,
+                      "text": "IPv6"
+                    },
+                    "47": {
+                      "index": 5,
+                      "text": "GRE"
+                    }
+                  },
+                  "type": "value"
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 198
+          },
+          "id": 2,
+          "interval": "5m",
+          "options": {
+            "barRadius": 0,
+            "barWidth": 0.97,
+            "colorByField": "Bytes",
+            "fullHighlight": false,
+            "groupWidth": 0.7,
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "right",
+              "showLegend": true
+            },
+            "orientation": "vertical",
+            "showValue": "auto",
+            "stacking": "none",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            },
+            "xField": "pr",
+            "xTickLabelRotation": 0,
+            "xTickLabelSpacing": 0
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    pr,                 \n    sum(ibyt) AS total_bytes  \nFROM nfdump.flows       \nWHERE\n    $__timeFilter(ts)   \nGROUP BY\n    pr                  \nORDER BY\n    pr ASC;",
+              "refId": "A"
+            }
+          ],
+          "timeShift": "1h",
+          "title": "Protocol/bytes",
+          "transformations": [
+            {
+              "id": "organize",
               "options": {
-                "1": {
-                  "index": 2,
-                  "text": "ICMP"
-                },
-                "4": {
-                  "index": 3,
-                  "text": "IPv4"
-                },
-                "6": {
-                  "index": 0,
-                  "text": "TCP"
-                },
-                "17": {
-                  "index": 1,
-                  "text": "UDP"
-                },
-                "41": {
-                  "index": 4,
-                  "text": "IPv6"
-                },
-                "47": {
-                  "index": 5,
-                  "text": "GRE"
+                "excludeByName": {},
+                "includeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "pr": "",
+                  "total_bytes": "Bytes"
                 }
-              },
-              "type": "value"
+              }
             }
           ],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green"
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
-          },
-          "unit": "bytes"
+          "type": "barchart"
         },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 12,
-        "y": 0
-      },
-      "id": 2,
-      "options": {
-        "barRadius": 0,
-        "barWidth": 0.97,
-        "colorByField": "pr",
-        "fullHighlight": false,
-        "groupWidth": 0.7,
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": false
-        },
-        "orientation": "vertical",
-        "showValue": "auto",
-        "stacking": "none",
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
-        },
-        "xField": "pr",
-        "xTickLabelRotation": 0,
-        "xTickLabelSpacing": 0
-      },
-      "pluginVersion": "11.6.1",
-      "targets": [
         {
-          "editorType": "sql",
-          "format": 1,
-          "meta": {
-            "builderOptions": {
-              "columns": [],
-              "database": "",
-              "limit": 1000,
-              "mode": "list",
-              "queryType": "table",
-              "table": ""
-            }
-          },
-          "pluginVersion": "4.8.2",
-          "queryType": "table",
-          "rawSql": "SELECT\n    pr,                 -- Protocol number\n    sum(ibyt) AS total_bytes  -- Sum of bytes for each protocol\nFROM nfdump.flows       -- Target table\nWHERE\n    $__timeFilter(ts)   -- Apply Grafana's time range filter on the 'ts' column\nGROUP BY\n    pr                  -- Group results by protocol\nORDER BY\n    pr ASC;       ",
-          "refId": "A"
-        }
-      ],
-      "timeShift": "1h",
-      "title": "Protocol/bytes",
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {},
-            "includeByName": {},
-            "indexByName": {},
-            "renameByName": {
-              "pr": "",
-              "total_bytes": "Bytes"
-            }
-          }
-        }
-      ],
-      "type": "barchart"
-    },
-    {
-      "datasource": {
-        "type": "grafana-clickhouse-datasource",
-        "uid": "PDEE91DDB90597936"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "continuous-YlBl",
-            "seriesBy": "last"
-          },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 0,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 1,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "auto",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green"
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
-          },
-          "unit": "bytes"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "total_packets"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "pps"
-              },
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "blue",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "total_bytes"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "yellow",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 9
-      },
-      "id": 5,
-      "interval": "1m",
-      "options": {
-        "legend": {
-          "calcs": [
-            "median",
-            "max"
-          ],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
-        }
-      },
-      "pluginVersion": "11.6.1",
-      "targets": [
-        {
-          "editorType": "sql",
-          "format": 1,
-          "meta": {
-            "builderOptions": {
-              "columns": [],
-              "database": "",
-              "limit": 1000,
-              "mode": "list",
-              "queryType": "table",
-              "table": ""
-            }
-          },
-          "pluginVersion": "4.8.2",
-          "queryType": "table",
-          "rawSql": "SELECT\n    $__timeInterval(ts)AS time,\n    sum(ibyt) AS total_bytes,\n    sum(ipkt) AS total_packets\nFROM nfdump.flows\nWHERE $__timeFilter(ts)\nGROUP BY time\nORDER BY time ASC;",
-          "refId": "A"
-        }
-      ],
-      "timeShift": "30m",
-      "title": "Total bytes",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "grafana-clickhouse-datasource",
-        "uid": "PDEE91DDB90597936"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "fillOpacity": 80,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "lineWidth": 1,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green"
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "pr"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "dark-red",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 9
-      },
-      "id": 6,
-      "interval": "1m",
-      "options": {
-        "barRadius": 0,
-        "barWidth": 0.97,
-        "colorByField": "protocol_bytes",
-        "fullHighlight": false,
-        "groupWidth": 0.7,
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "orientation": "vertical",
-        "showValue": "auto",
-        "stacking": "normal",
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
-        },
-        "xField": "time",
-        "xTickLabelRotation": 0,
-        "xTickLabelSpacing": 100
-      },
-      "pluginVersion": "11.6.1",
-      "targets": [
-        {
-          "editorType": "sql",
-          "format": 1,
-          "meta": {
-            "builderOptions": {
-              "columns": [],
-              "database": "",
-              "limit": 1000,
-              "mode": "list",
-              "queryType": "table",
-              "table": ""
-            }
-          },
-          "pluginVersion": "4.8.2",
-          "queryType": "table",
-          "rawSql": "SELECT\n    $__timeInterval(ts)AS time,\n    pr, -- Protocol number\n    sum(ibyt) AS protocol_bytes\nFROM nfdump.flows\nWHERE $__timeFilter(ts)\nGROUP BY time, pr\nORDER BY time ASC, pr;",
-          "refId": "A"
-        }
-      ],
-      "timeShift": "30m",
-      "title": "Ptotocols TODO",
-      "type": "barchart"
-    },
-    {
-      "datasource": {
-        "type": "grafana-clickhouse-datasource",
-        "uid": "PDEE91DDB90597936"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto",
-              "wrapText": false
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green"
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
-          },
-          "unit": "bytes"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 0,
-        "y": 17
-      },
-      "id": 3,
-      "options": {
-        "cellHeight": "sm",
-        "footer": {
-          "countRows": false,
-          "enablePagination": false,
-          "fields": "",
-          "reducer": [
-            "sum"
-          ],
-          "show": true
-        },
-        "showHeader": true
-      },
-      "pluginVersion": "11.6.1",
-      "targets": [
-        {
-          "builderOptions": {
-            "aggregates": [],
-            "columns": [
-              {
-                "alias": "pr",
-                "custom": false,
-                "name": "pr",
-                "type": "UInt8"
-              }
-            ],
-            "database": "nfdump",
-            "filters": [],
-            "groupBy": [],
-            "limit": 1000,
-            "meta": {},
-            "mode": "list",
-            "orderBy": [],
-            "queryType": "table",
-            "table": "flows"
-          },
           "datasource": {
             "type": "grafana-clickhouse-datasource",
             "uid": "PDEE91DDB90597936"
           },
-          "editorType": "sql",
-          "format": 1,
-          "meta": {
-            "builderOptions": {
-              "aggregates": [],
-              "columns": [
-                {
-                  "alias": "pr",
-                  "custom": false,
-                  "name": "pr",
-                  "type": "UInt8"
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "continuous-YlBl",
+                "seriesBy": "last"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineStyle": {
+                  "fill": "solid"
+                },
+                "lineWidth": 1,
+                "pointSize": 5,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
                 }
-              ],
-              "database": "nfdump",
-              "filters": [],
-              "groupBy": [],
-              "limit": 1000,
-              "meta": {},
-              "mode": "list",
-              "orderBy": [],
-              "queryType": "table",
-              "table": "flows"
-            }
-          },
-          "pluginVersion": "4.8.2",
-          "queryType": "table",
-          "rawSql": "      \nSELECT\n    sa AS source_ip,          -- Source IP address, aliased for clarity\n    sum(ibyt) AS total_bytes  -- Calculate the sum of bytes for each source IP\nFROM nfdump.flows           -- Target table\nWHERE\n    $__timeFilter(ts)       -- Apply Grafana's time range filter on the 'ts' column\nGROUP BY\n    source_ip               -- Group results by source IP address\nORDER BY\n    total_bytes DESC        -- Order results by the total bytes in descending order (highest first)\nLIMIT 20                    -- Limit the output to the top 20 results\n\n    ",
-          "refId": "A"
-        }
-      ],
-      "title": "Top src ip",
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "parts": true,
-              "size_bytes": true
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "bytes"
             },
-            "includeByName": {},
-            "indexByName": {
-              "partition": 0,
-              "parts": 4,
-              "rows": 1,
-              "size_bytes": 2,
-              "size_readable": 3
-            },
-            "renameByName": {
-              "partition": "Data = partition name",
-              "parts": "Parts",
-              "rows": "Flows",
-              "size_bytes": "",
-              "size_readable": "Disk size",
-              "source_ip": "SRC ip",
-              "total_bytes": "Total bytes"
-            }
-          }
-        }
-      ],
-      "type": "table"
-    },
-    {
-      "datasource": {
-        "type": "grafana-clickhouse-datasource",
-        "uid": "PDEE91DDB90597936"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto",
-              "wrapText": false
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
+            "overrides": [
               {
-                "color": "green"
+                "matcher": {
+                  "id": "byName",
+                  "options": "total_packets"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "pps"
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "blue",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
               },
               {
-                "color": "red",
-                "value": 80
+                "matcher": {
+                  "id": "byName",
+                  "options": "total_bytes"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "yellow",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
               }
             ]
           },
-          "unit": "bytes"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 12,
-        "y": 17
-      },
-      "id": 4,
-      "options": {
-        "cellHeight": "sm",
-        "footer": {
-          "countRows": false,
-          "enablePagination": false,
-          "fields": "",
-          "reducer": [
-            "sum"
-          ],
-          "show": true
-        },
-        "showHeader": true
-      },
-      "pluginVersion": "11.6.1",
-      "targets": [
-        {
-          "builderOptions": {
-            "aggregates": [],
-            "columns": [
-              {
-                "alias": "pr",
-                "custom": false,
-                "name": "pr",
-                "type": "UInt8"
-              }
-            ],
-            "database": "nfdump",
-            "filters": [],
-            "groupBy": [],
-            "limit": 1000,
-            "meta": {},
-            "mode": "list",
-            "orderBy": [],
-            "queryType": "table",
-            "table": "flows"
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 251
           },
+          "id": 5,
+          "interval": "5m",
+          "options": {
+            "legend": {
+              "calcs": [
+                "median",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 0,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "timeseries",
+              "rawSql": "SELECT\n    $__timeInterval(ts)AS time,\n    sum(ibyt) AS total_bytes,\n    sum(ipkt) AS total_packets\nFROM nfdump.flows\nWHERE $__timeFilter(ts)\nGROUP BY time\nORDER BY time ASC;",
+              "refId": "A"
+            }
+          ],
+          "timeShift": "30m",
+          "title": "Total bytes",
+          "type": "timeseries"
+        },
+        {
           "datasource": {
             "type": "grafana-clickhouse-datasource",
             "uid": "PDEE91DDB90597936"
           },
-          "editorType": "sql",
-          "format": 1,
-          "meta": {
-            "builderOptions": {
-              "aggregates": [],
-              "columns": [
-                {
-                  "alias": "pr",
-                  "custom": false,
-                  "name": "pr",
-                  "type": "UInt8"
-                }
-              ],
-              "database": "nfdump",
-              "filters": [],
-              "groupBy": [],
-              "limit": 1000,
-              "meta": {},
-              "mode": "list",
-              "orderBy": [],
-              "queryType": "table",
-              "table": "flows"
-            }
-          },
-          "pluginVersion": "4.8.2",
-          "queryType": "table",
-          "rawSql": "      \nSELECT\n    da AS dest_ip,          -- Source IP address, aliased for clarity\n    sum(ibyt) AS total_bytes  -- Calculate the sum of bytes for each source IP\nFROM nfdump.flows           -- Target table\nWHERE\n    $__timeFilter(ts)       -- Apply Grafana's time range filter on the 'ts' column\nGROUP BY\n    dest_ip               -- Group results by source IP address\nORDER BY\n    total_bytes DESC        -- Order results by the total bytes in descending order (highest first)\nLIMIT 20                    -- Limit the output to the top 20 results\n\n    ",
-          "refId": "A"
-        }
-      ],
-      "title": "Top dst ip",
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "parts": true,
-              "size_bytes": true
-            },
-            "includeByName": {},
-            "indexByName": {
-              "partition": 0,
-              "parts": 4,
-              "rows": 1,
-              "size_bytes": 2,
-              "size_readable": 3
-            },
-            "renameByName": {
-              "dest_ip": "DST ip",
-              "partition": "Data = partition name",
-              "parts": "Parts",
-              "rows": "Flows",
-              "size_bytes": "",
-              "size_readable": "Disk size",
-              "source_ip": "SRC ip",
-              "total_bytes": "Total bytes"
-            }
-          }
-        }
-      ],
-      "type": "table"
-    },
-    {
-      "datasource": {
-        "type": "grafana-clickhouse-datasource",
-        "uid": "PDEE91DDB90597936"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto",
-              "wrapText": false
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "fieldMinMax": false,
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green"
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
               },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 1,
+                "pointSize": 5,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              }
+            },
+            "overrides": [
               {
-                "color": "red",
-                "value": 80
+                "matcher": {
+                  "id": "byName",
+                  "options": "avg_packet_size"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "blue",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
               }
             ]
           },
-          "unit": "locale"
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 251
+          },
+          "id": 8,
+          "interval": "1m",
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    $__timeInterval(ts)AS time,\n    sum(ibyt) / sum(ipkt) AS avg_packet_size\nFROM nfdump.flows\nWHERE $__timeFilter(ts) AND ipkt > 0 \nGROUP BY time\nORDER BY time ASC;",
+              "refId": "A"
+            }
+          ],
+          "title": "Average packet size",
+          "type": "timeseries"
         },
-        "overrides": []
-      },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineStyle": {
+                  "fill": "solid"
+                },
+                "lineWidth": 1,
+                "pointSize": 5,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "avg_packet_size"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "blue",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 260
+          },
+          "id": 18,
+          "interval": "1m",
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    $__timeInterval(ts)AS time, \n    sum(ibyt) AS icmp_bytes                             \nFROM nfdump.flows\nWHERE\n    $__timeFilter(ts)  \n    AND pr = 1         \nGROUP BY\n    time               \nORDER BY\n    time ASC;",
+              "refId": "A"
+            }
+          ],
+          "title": "ICMP Bytes",
+          "type": "timeseries"
+        }
+      ],
+      "title": "Total protocols, packets, pytes",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
       "gridPos": {
-        "h": 9,
-        "w": 12,
+        "h": 1,
+        "w": 24,
         "x": 0,
-        "y": 26
+        "y": 12
       },
-      "id": 7,
-      "interval": "1m",
-      "options": {
-        "cellHeight": "sm",
-        "footer": {
-          "countRows": false,
-          "enablePagination": false,
-          "fields": "",
-          "reducer": [
-            "sum"
-          ],
-          "show": true
-        },
-        "showHeader": true
-      },
-      "pluginVersion": "11.6.1",
-      "targets": [
+      "id": 13,
+      "panels": [
         {
-          "builderOptions": {
-            "aggregates": [],
-            "columns": [
-              {
-                "alias": "pr",
-                "custom": false,
-                "name": "pr",
-                "type": "UInt8"
-              }
-            ],
-            "database": "nfdump",
-            "filters": [],
-            "groupBy": [],
-            "limit": 1000,
-            "meta": {},
-            "mode": "list",
-            "orderBy": [],
-            "queryType": "table",
-            "table": "flows"
-          },
           "datasource": {
             "type": "grafana-clickhouse-datasource",
             "uid": "PDEE91DDB90597936"
           },
-          "editorType": "sql",
-          "format": 1,
-          "meta": {
-            "builderOptions": {
-              "aggregates": [],
-              "columns": [
-                {
-                  "alias": "pr",
-                  "custom": false,
-                  "name": "pr",
-                  "type": "UInt8"
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "fillOpacity": 80,
+                "gradientMode": "hue",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "lineWidth": 1,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
                 }
-              ],
-              "database": "nfdump",
-              "filters": [],
-              "groupBy": [],
-              "limit": 1000,
-              "meta": {},
-              "mode": "list",
-              "orderBy": [],
-              "queryType": "table",
-              "table": "flows"
-            }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "total_bytes"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "green",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              }
+            ]
           },
-          "pluginVersion": "4.8.2",
-          "queryType": "table",
-          "rawSql": "SELECT\n    sa AS dns_client,\n    count() AS query_flows, -- Или sum(ipkt), sum(ibyt)\n    uniq(da) AS unique_servers_queried -- Сколько разных DNS серверов опрашивал клиент\nFROM nfdump.flows\nWHERE $__timeFilter(ts) AND dp = 53 -- AND pr IN (6, 17) -- TCP or UDP\nGROUP BY dns_client\nORDER BY query_flows DESC\nLIMIT 20;",
-          "refId": "A"
-        }
-      ],
-      "title": "Top dns request IP",
-      "transformations": [
-        {
-          "id": "organize",
+          "gridPos": {
+            "h": 17,
+            "w": 12,
+            "x": 0,
+            "y": 199
+          },
+          "id": 10,
           "options": {
-            "excludeByName": {
-              "parts": true,
-              "size_bytes": true
+            "barRadius": 0,
+            "barWidth": 0.97,
+            "fullHighlight": false,
+            "groupWidth": 0.7,
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": false
             },
-            "includeByName": {},
-            "indexByName": {
-              "partition": 0,
-              "parts": 4,
-              "rows": 1,
-              "size_bytes": 2,
-              "size_readable": 3
+            "orientation": "horizontal",
+            "showValue": "auto",
+            "stacking": "none",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
             },
-            "renameByName": {
-              "partition": "Data = partition name",
-              "parts": "Parts",
-              "rows": "Flows",
-              "size_bytes": "",
-              "size_readable": "Disk size",
-              "source_ip": "SRC ip",
-              "total_bytes": "Total bytes"
-            }
-          }
-        }
-      ],
-      "type": "table"
-    },
-    {
-      "datasource": {
-        "type": "grafana-clickhouse-datasource",
-        "uid": "PDEE91DDB90597936"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
+            "xField": "destination_org",
+            "xTickLabelRotation": 0,
+            "xTickLabelSpacing": 0
           },
-          "custom": {
-            "axisBorderShow": false,
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "barWidthFactor": 0.6,
-            "drawStyle": "line",
-            "fillOpacity": 0,
-            "gradientMode": "none",
-            "hideFrom": {
-              "legend": false,
-              "tooltip": false,
-              "viz": false
-            },
-            "insertNulls": false,
-            "lineInterpolation": "linear",
-            "lineWidth": 1,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "auto",
-            "spanNulls": false,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green"
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "avg_packet_size"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "blue",
-                  "mode": "fixed"
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
                 }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "WITH\n    dictGetStringOrDefault(\n        'asn_data',                      \n        'autonomous_system_organization', \n        tuple(sa),                       \n        'Unknown / Private IP'           \n    ) AS destination_org\nSELECT\n    destination_org,                    \n    sum(ibyt) AS total_bytes            \nFROM nfdump.flows                       \nWHERE\n    $__timeFilter(ts)                   \n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\nGROUP BY\n    destination_org                     \nORDER BY\n    total_bytes DESC                    \nLIMIT 30",
+              "refId": "A"
+            }
+          ],
+          "title": "Download / organisation",
+          "type": "barchart"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "fillOpacity": 80,
+                "gradientMode": "hue",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "lineWidth": 1,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "total_bytes"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "semi-dark-yellow",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
               }
             ]
-          }
-        ]
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 12,
-        "y": 26
-      },
-      "id": 8,
-      "interval": "1m",
-      "options": {
-        "legend": {
-          "calcs": [],
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "hideZeros": false,
-          "mode": "single",
-          "sort": "none"
-        }
-      },
-      "pluginVersion": "11.6.1",
-      "targets": [
-        {
-          "editorType": "sql",
-          "format": 1,
-          "meta": {
-            "builderOptions": {
-              "columns": [],
-              "database": "",
-              "limit": 1000,
-              "mode": "list",
-              "queryType": "table",
-              "table": ""
-            }
           },
-          "pluginVersion": "4.8.2",
-          "queryType": "table",
-          "rawSql": "SELECT\n    $__timeInterval(ts)AS time,\n    sum(ibyt) / sum(ipkt) AS avg_packet_size\nFROM nfdump.flows\nWHERE $__timeFilter(ts) AND ipkt > 0 -- Избегаем деления на ноль\nGROUP BY time\nORDER BY time ASC;",
-          "refId": "A"
+          "gridPos": {
+            "h": 17,
+            "w": 12,
+            "x": 12,
+            "y": 199
+          },
+          "id": 11,
+          "options": {
+            "barRadius": 0,
+            "barWidth": 0.97,
+            "fullHighlight": false,
+            "groupWidth": 0.7,
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": false
+            },
+            "orientation": "horizontal",
+            "showValue": "auto",
+            "stacking": "none",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            },
+            "xField": "destination_org",
+            "xTickLabelRotation": 0,
+            "xTickLabelSpacing": 0
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "WITH\n    dictGetStringOrDefault(\n        'asn_data',                      \n        'autonomous_system_organization', \n        tuple(da),                       \n        'Unknown / Private IP'           \n    ) AS destination_org\nSELECT\n    destination_org,                    \n    sum(ibyt) AS total_bytes            \nFROM nfdump.flows                       \nWHERE\n    $__timeFilter(ts)                   \n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(da), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(da), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(da), '192.168.0.0/16')\n    )\nGROUP BY\n    destination_org                     \nORDER BY\n    total_bytes DESC                    \nLIMIT 30",
+              "refId": "A"
+            }
+          ],
+          "title": "Upload / organisation",
+          "type": "barchart"
         }
       ],
-      "title": "Average packet size",
-      "type": "timeseries"
+      "title": "ASN bytes per company",
+      "type": "row"
     },
     {
-      "datasource": {
-        "type": "grafana-clickhouse-datasource",
-        "uid": "PDEE91DDB90597936"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto",
-              "wrapText": false
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "fieldMinMax": false,
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green"
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
-          },
-          "unit": "locale"
-        },
-        "overrides": []
-      },
+      "collapsed": true,
       "gridPos": {
-        "h": 9,
-        "w": 12,
+        "h": 1,
+        "w": 24,
         "x": 0,
-        "y": 35
+        "y": 13
       },
-      "id": 9,
-      "interval": "1m",
-      "options": {
-        "cellHeight": "sm",
-        "footer": {
-          "countRows": false,
-          "enablePagination": false,
-          "fields": "",
-          "reducer": [
-            "sum"
-          ],
-          "show": true
-        },
-        "showHeader": true
-      },
-      "pluginVersion": "11.6.1",
-      "targets": [
+      "id": 16,
+      "panels": [
         {
-          "builderOptions": {
-            "aggregates": [],
-            "columns": [
-              {
-                "alias": "pr",
-                "custom": false,
-                "name": "pr",
-                "type": "UInt8"
-              }
-            ],
-            "database": "nfdump",
-            "filters": [],
-            "groupBy": [],
-            "limit": 1000,
-            "meta": {},
-            "mode": "list",
-            "orderBy": [],
-            "queryType": "table",
-            "table": "flows"
-          },
           "datasource": {
             "type": "grafana-clickhouse-datasource",
             "uid": "PDEE91DDB90597936"
           },
-          "editorType": "sql",
-          "format": 1,
-          "meta": {
-            "builderOptions": {
-              "aggregates": [],
-              "columns": [
-                {
-                  "alias": "pr",
-                  "custom": false,
-                  "name": "pr",
-                  "type": "UInt8"
-                }
-              ],
-              "database": "nfdump",
-              "filters": [],
-              "groupBy": [],
-              "limit": 1000,
-              "meta": {},
-              "mode": "list",
-              "orderBy": [],
-              "queryType": "table",
-              "table": "flows"
-            }
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto",
+                  "wrapText": false
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
           },
-          "pluginVersion": "4.8.2",
-          "queryType": "table",
-          "rawSql": "SELECT\n    sa AS scanner_ip,\n    da AS target_ip,\n    count(DISTINCT dp) AS distinct_ports_scanned,\n    count() AS total_flows\nFROM nfdump.flows\nWHERE $__timeFilter(ts)\nGROUP BY scanner_ip, target_ip\nHAVING distinct_ports_scanned > 10 -- Порог количества портов\nORDER BY distinct_ports_scanned DESC\nLIMIT 50;",
-          "refId": "A"
-        }
-      ],
-      "title": "Many connections/ports from 1 src to 1 dst host",
-      "transformations": [
-        {
-          "id": "organize",
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 14
+          },
+          "id": 3,
           "options": {
-            "excludeByName": {
-              "parts": true,
-              "size_bytes": true
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "enablePagination": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": true
             },
-            "includeByName": {},
-            "indexByName": {
-              "partition": 0,
-              "parts": 4,
-              "rows": 1,
-              "size_bytes": 2,
-              "size_readable": 3
-            },
-            "renameByName": {
-              "partition": "Data = partition name",
-              "parts": "Parts",
-              "rows": "Flows",
-              "size_bytes": "",
-              "size_readable": "Disk size",
-              "source_ip": "SRC ip",
-              "total_bytes": "Total bytes"
+            "showHeader": true
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "aggregates": [],
+                "columns": [
+                  {
+                    "alias": "pr",
+                    "custom": false,
+                    "name": "pr",
+                    "type": "UInt8"
+                  }
+                ],
+                "database": "nfdump",
+                "filters": [],
+                "groupBy": [],
+                "limit": 1000,
+                "meta": {},
+                "mode": "list",
+                "orderBy": [],
+                "queryType": "table",
+                "table": "flows"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "aggregates": [],
+                  "columns": [
+                    {
+                      "alias": "pr",
+                      "custom": false,
+                      "name": "pr",
+                      "type": "UInt8"
+                    }
+                  ],
+                  "database": "nfdump",
+                  "filters": [],
+                  "groupBy": [],
+                  "limit": 1000,
+                  "meta": {},
+                  "mode": "list",
+                  "orderBy": [],
+                  "queryType": "table",
+                  "table": "flows"
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    sa AS source_ip,          \n    sum(ibyt) AS total_bytes  \nFROM nfdump.flows           \nWHERE\n    $__timeFilter(ts)       \nGROUP BY\n    source_ip               \nORDER BY\n    total_bytes DESC        \nLIMIT 20",
+              "refId": "A"
             }
-          }
+          ],
+          "title": "Top src ip",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "parts": true,
+                  "size_bytes": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "partition": 0,
+                  "parts": 4,
+                  "rows": 1,
+                  "size_bytes": 2,
+                  "size_readable": 3
+                },
+                "renameByName": {
+                  "partition": "Data = partition name",
+                  "parts": "Parts",
+                  "rows": "Flows",
+                  "size_bytes": "",
+                  "size_readable": "Disk size",
+                  "source_ip": "SRC ip",
+                  "total_bytes": "Total bytes"
+                }
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto",
+                  "wrapText": false
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 14
+          },
+          "id": 4,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "enablePagination": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": true
+            },
+            "showHeader": true
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "aggregates": [],
+                "columns": [
+                  {
+                    "alias": "pr",
+                    "custom": false,
+                    "name": "pr",
+                    "type": "UInt8"
+                  }
+                ],
+                "database": "nfdump",
+                "filters": [],
+                "groupBy": [],
+                "limit": 1000,
+                "meta": {},
+                "mode": "list",
+                "orderBy": [],
+                "queryType": "table",
+                "table": "flows"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "aggregates": [],
+                  "columns": [
+                    {
+                      "alias": "pr",
+                      "custom": false,
+                      "name": "pr",
+                      "type": "UInt8"
+                    }
+                  ],
+                  "database": "nfdump",
+                  "filters": [],
+                  "groupBy": [],
+                  "limit": 1000,
+                  "meta": {},
+                  "mode": "list",
+                  "orderBy": [],
+                  "queryType": "table",
+                  "table": "flows"
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    da AS dest_ip,          \n    sum(ibyt) AS total_bytes  \nFROM nfdump.flows           \nWHERE\n    $__timeFilter(ts)       \nGROUP BY\n    dest_ip               \nORDER BY\n    total_bytes DESC        \nLIMIT 20",
+              "refId": "A"
+            }
+          ],
+          "title": "Top dst ip",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "parts": true,
+                  "size_bytes": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "partition": 0,
+                  "parts": 4,
+                  "rows": 1,
+                  "size_bytes": 2,
+                  "size_readable": 3
+                },
+                "renameByName": {
+                  "dest_ip": "DST ip",
+                  "partition": "Data = partition name",
+                  "parts": "Parts",
+                  "rows": "Flows",
+                  "size_bytes": "",
+                  "size_readable": "Disk size",
+                  "source_ip": "SRC ip",
+                  "total_bytes": "Total bytes"
+                }
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto",
+                  "wrapText": false
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "locale"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 23
+          },
+          "id": 7,
+          "interval": "1m",
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "enablePagination": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": true
+            },
+            "showHeader": true
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "aggregates": [],
+                "columns": [
+                  {
+                    "alias": "pr",
+                    "custom": false,
+                    "name": "pr",
+                    "type": "UInt8"
+                  }
+                ],
+                "database": "nfdump",
+                "filters": [],
+                "groupBy": [],
+                "limit": 1000,
+                "meta": {},
+                "mode": "list",
+                "orderBy": [],
+                "queryType": "table",
+                "table": "flows"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "aggregates": [],
+                  "columns": [
+                    {
+                      "alias": "pr",
+                      "custom": false,
+                      "name": "pr",
+                      "type": "UInt8"
+                    }
+                  ],
+                  "database": "nfdump",
+                  "filters": [],
+                  "groupBy": [],
+                  "limit": 1000,
+                  "meta": {},
+                  "mode": "list",
+                  "orderBy": [],
+                  "queryType": "table",
+                  "table": "flows"
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    sa AS dns_client,\n    count() AS query_flows, \n    uniq(da) AS unique_servers_queried \nFROM nfdump.flows\nWHERE $__timeFilter(ts) AND dp = 53 \nGROUP BY dns_client\nORDER BY query_flows DESC\nLIMIT 20;",
+              "refId": "A"
+            }
+          ],
+          "title": "Top dns request IP",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "parts": true,
+                  "size_bytes": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "partition": 0,
+                  "parts": 4,
+                  "rows": 1,
+                  "size_bytes": 2,
+                  "size_readable": 3
+                },
+                "renameByName": {
+                  "partition": "Data = partition name",
+                  "parts": "Parts",
+                  "rows": "Flows",
+                  "size_bytes": "",
+                  "size_readable": "Disk size",
+                  "source_ip": "SRC ip",
+                  "total_bytes": "Total bytes"
+                }
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto",
+                  "wrapText": false
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "locale"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 23
+          },
+          "id": 9,
+          "interval": "1m",
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "enablePagination": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": true
+            },
+            "showHeader": true
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "aggregates": [],
+                "columns": [
+                  {
+                    "alias": "pr",
+                    "custom": false,
+                    "name": "pr",
+                    "type": "UInt8"
+                  }
+                ],
+                "database": "nfdump",
+                "filters": [],
+                "groupBy": [],
+                "limit": 1000,
+                "meta": {},
+                "mode": "list",
+                "orderBy": [],
+                "queryType": "table",
+                "table": "flows"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "aggregates": [],
+                  "columns": [
+                    {
+                      "alias": "pr",
+                      "custom": false,
+                      "name": "pr",
+                      "type": "UInt8"
+                    }
+                  ],
+                  "database": "nfdump",
+                  "filters": [],
+                  "groupBy": [],
+                  "limit": 1000,
+                  "meta": {},
+                  "mode": "list",
+                  "orderBy": [],
+                  "queryType": "table",
+                  "table": "flows"
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    sa AS scanner_ip,\n    da AS target_ip,\n    count(DISTINCT dp) AS distinct_ports_scanned,\n    count() AS total_flows\nFROM nfdump.flows\nWHERE $__timeFilter(ts)\nGROUP BY scanner_ip, target_ip\nHAVING distinct_ports_scanned > 10 \nORDER BY distinct_ports_scanned DESC\nLIMIT 30;",
+              "refId": "A"
+            }
+          ],
+          "title": "Many connections/ports from 1 src to 1 dst host",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "parts": true,
+                  "size_bytes": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "partition": 0,
+                  "parts": 4,
+                  "rows": 1,
+                  "size_bytes": 2,
+                  "size_readable": 3
+                },
+                "renameByName": {
+                  "partition": "Data = partition name",
+                  "parts": "Parts",
+                  "rows": "Flows",
+                  "size_bytes": "",
+                  "size_readable": "Disk size",
+                  "source_ip": "SRC ip",
+                  "total_bytes": "Total bytes"
+                }
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto",
+                  "wrapText": false
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "locale"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "avg_bps"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "binBps"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "dp"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 101
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "pr"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 94
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Total bytes"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 156
+                  },
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "total_packets"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 147
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "duration_sec"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 126
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 32
+          },
+          "id": 12,
+          "interval": "1m",
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "enablePagination": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "aggregates": [],
+                "columns": [
+                  {
+                    "alias": "pr",
+                    "custom": false,
+                    "name": "pr",
+                    "type": "UInt8"
+                  }
+                ],
+                "database": "nfdump",
+                "filters": [],
+                "groupBy": [],
+                "limit": 1000,
+                "meta": {},
+                "mode": "list",
+                "orderBy": [],
+                "queryType": "table",
+                "table": "flows"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "aggregates": [],
+                  "columns": [
+                    {
+                      "alias": "pr",
+                      "custom": false,
+                      "name": "pr",
+                      "type": "UInt8"
+                    }
+                  ],
+                  "database": "nfdump",
+                  "filters": [],
+                  "groupBy": [],
+                  "limit": 1000,
+                  "meta": {},
+                  "mode": "list",
+                  "orderBy": [],
+                  "queryType": "table",
+                  "table": "flows"
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    sa, da, dp, pr,\n    sum(ibyt) AS total_bytes,\n    sum(ipkt) AS total_packets,\n    greatest(1, max(te) - min(ts)) AS duration_sec, \n    round(total_bytes / duration_sec) AS avg_bps \nFROM nfdump.flows\nWHERE $__timeFilter(ts) AND te > ts\nGROUP BY sa, da, dp, pr\nHAVING duration_sec > 0 \nORDER BY avg_bps DESC\nLIMIT 100;",
+              "refId": "A"
+            }
+          ],
+          "title": "flow speed",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "parts": true,
+                  "size_bytes": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "partition": 0,
+                  "parts": 4,
+                  "rows": 1,
+                  "size_bytes": 2,
+                  "size_readable": 3
+                },
+                "renameByName": {
+                  "partition": "Data = partition name",
+                  "parts": "Parts",
+                  "rows": "Flows",
+                  "size_bytes": "",
+                  "size_readable": "Disk size",
+                  "source_ip": "SRC ip",
+                  "total_bytes": "Total bytes"
+                }
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto",
+                  "wrapText": false
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "locale"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "avg_bps"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "binBps"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "dp"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 101
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "pr"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 94
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Total bytes"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 156
+                  },
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "total_packets"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 147
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "duration_sec"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 126
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 32
+          },
+          "id": 17,
+          "interval": "1m",
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "enablePagination": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "aggregates": [],
+                "columns": [
+                  {
+                    "alias": "pr",
+                    "custom": false,
+                    "name": "pr",
+                    "type": "UInt8"
+                  }
+                ],
+                "database": "nfdump",
+                "filters": [],
+                "groupBy": [],
+                "limit": 1000,
+                "meta": {},
+                "mode": "list",
+                "orderBy": [],
+                "queryType": "table",
+                "table": "flows"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "aggregates": [],
+                  "columns": [
+                    {
+                      "alias": "pr",
+                      "custom": false,
+                      "name": "pr",
+                      "type": "UInt8"
+                    }
+                  ],
+                  "database": "nfdump",
+                  "filters": [],
+                  "groupBy": [],
+                  "limit": 1000,
+                  "meta": {},
+                  "mode": "list",
+                  "orderBy": [],
+                  "queryType": "table",
+                  "table": "flows"
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    sa AS internal_source,\n    da AS internal_dest,\n    dp,\n    pr,\n    sum(ibyt) AS total_bytes\nFROM nfdump.flows\nWHERE\n    $__timeFilter(ts)\n    AND isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') \n    AND isIPAddressInRange(IPv4NumToString(da), '10.0.0.0/8') \nGROUP BY internal_source, internal_dest, dp, pr\nORDER BY total_bytes DESC\nLIMIT 100;",
+              "refId": "A"
+            }
+          ],
+          "title": "Local-local flows",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "parts": true,
+                  "size_bytes": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "partition": 0,
+                  "parts": 4,
+                  "rows": 1,
+                  "size_bytes": 2,
+                  "size_readable": 3
+                },
+                "renameByName": {
+                  "partition": "Data = partition name",
+                  "parts": "Parts",
+                  "rows": "Flows",
+                  "size_bytes": "",
+                  "size_readable": "Disk size",
+                  "source_ip": "SRC ip",
+                  "total_bytes": "Total bytes"
+                }
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto",
+                  "wrapText": false
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  }
+                ]
+              },
+              "unit": "locale"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 41
+          },
+          "id": 23,
+          "interval": "1m",
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "enablePagination": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "aggregates": [],
+                "columns": [
+                  {
+                    "alias": "pr",
+                    "custom": false,
+                    "name": "pr",
+                    "type": "UInt8"
+                  }
+                ],
+                "database": "nfdump",
+                "filters": [],
+                "groupBy": [],
+                "limit": 1000,
+                "meta": {},
+                "mode": "list",
+                "orderBy": [],
+                "queryType": "table",
+                "table": "flows"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "aggregates": [],
+                  "columns": [
+                    {
+                      "alias": "pr",
+                      "custom": false,
+                      "name": "pr",
+                      "type": "UInt8"
+                    }
+                  ],
+                  "database": "nfdump",
+                  "filters": [],
+                  "groupBy": [],
+                  "limit": 1000,
+                  "meta": {},
+                  "mode": "list",
+                  "orderBy": [],
+                  "queryType": "table",
+                  "table": "flows"
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "WITH\n    100 AS small_flow_bytes_threshold,\n    70 AS min_percentage_threshold,\n    10 AS min_total_flows_threshold,\n    50 AS result_limit\nSELECT\n    sa AS source_ip,\n    count() AS total_flows,\n    countIf(ibyt < small_flow_bytes_threshold AND ipkt > 0) AS small_flows,\n    round(toFloat64(small_flows) / total_flows * 100, 2) AS percentage_small_flows,\n    sum(ibyt) AS total_bytes,\n    sum(ipkt) AS total_packets\nFROM nfdump.flows\nWHERE\n    $__timeFilter(ts)\nGROUP BY\n    source_ip \nHAVING\n    percentage_small_flows > min_percentage_threshold\n    AND total_flows > min_total_flows_threshold\nORDER BY\n    percentage_small_flows DESC \nLIMIT result_limit",
+              "refId": "A"
+            }
+          ],
+          "title": "Small packets",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "parts": true,
+                  "size_bytes": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "partition": 0,
+                  "parts": 4,
+                  "rows": 1,
+                  "size_bytes": 2,
+                  "size_readable": 3
+                },
+                "renameByName": {
+                  "partition": "Data = partition name",
+                  "parts": "Parts",
+                  "rows": "Flows",
+                  "size_bytes": "",
+                  "size_readable": "Disk size",
+                  "source_ip": "SRC ip",
+                  "total_bytes": "Total bytes"
+                }
+              }
+            }
+          ],
+          "type": "table"
         }
       ],
-      "type": "table"
+      "title": "Anomalous flows",
+      "type": "row"
     }
   ],
   "preload": false,
@@ -1306,5 +2834,5 @@
   "timezone": "browser",
   "title": "Netflow Clickhouse",
   "uid": "dejyks7mu87wga",
-  "version": 20
+  "version": 9
 }
