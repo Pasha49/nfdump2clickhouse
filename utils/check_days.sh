@@ -3,6 +3,7 @@
 
 # ./check_days.sh               # Checking today and yesterday
 # ./check_days.sh 2025-04-15    # Checking a certain day
+# ./check_days.sh [date] [output_dir] # Checking with output to file
 
 # --- ClickHouse Configuration ---
 CH_HOST="127.0.0.1"
@@ -167,22 +168,53 @@ check_single_day() {
 # --- Main logic ---
 
 TARGET_DATE=""
+OUTPUT_DIR=""
 
 # Command line argument processing
-if [ "$#" -eq 1 ]; then
-    # Check if the argument looks like a YYYY-MM-DD date and date can process it
+if [ "$#" -ge 1 ]; then
+    # Check if the first argument looks like a YYYY-MM-DD date
     if [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && date -d "$1" > /dev/null 2>&1; then
         TARGET_DATE=$(date -d "$1" +%Y-%m-%d) # Normalize format just in case
         echo "--- Requested ClickHouse data check for the specified date: ${TARGET_DATE} ---"
+        
+        # Check if second argument is output directory
+        if [ "$#" -ge 2 ]; then
+            OUTPUT_DIR="$2"
+            # Check if directory exists and is writable
+            if [ ! -d "$OUTPUT_DIR" ]; then
+                echo "Error: Output directory '$OUTPUT_DIR' does not exist." >&2
+                exit 1
+            fi
+            if [ ! -w "$OUTPUT_DIR" ]; then
+                echo "Error: Output directory '$OUTPUT_DIR' is not writable." >&2
+                exit 1
+            fi
+        fi
     else
-        echo "Error: Invalid date format '$1' specified. Expected YYYY-MM-DD format." >&2
-        echo "Usage: $0 [YYYY-MM-DD]" >&2
-        exit 1
+        # First argument is not a date, check if it's output directory
+        if [ "$#" -eq 1 ] && [ -d "$1" ]; then
+            OUTPUT_DIR="$1"
+            if [ ! -w "$OUTPUT_DIR" ]; then
+                echo "Error: Output directory '$OUTPUT_DIR' is not writable." >&2
+                exit 1
+            fi
+        else
+            echo "Error: Invalid arguments." >&2
+            echo "Usage: $0 [YYYY-MM-DD] [output_dir]" >&2
+            echo "       $0 [output_dir]" >&2
+            exit 1
+        fi
     fi
-elif [ "$#" -gt 1 ]; then
-    echo "Error: Too many arguments." >&2
-    echo "Usage: $0 [YYYY-MM-DD]" >&2
-    exit 1
+fi
+
+# If output directory is specified, prepare to write to file
+if [ -n "$OUTPUT_DIR" ]; then
+    OUTPUT_FILE="${OUTPUT_DIR}/$(date +'%Y-%m-%d').log"
+    # Clear the file if it exists
+    > "$OUTPUT_FILE"
+    # Redirect all output to both console and file
+    exec > >(tee -a "$OUTPUT_FILE") 2>&1
+    echo "--- Output will be saved to: ${OUTPUT_FILE} ---"
 fi
 
 # Perform check depending on the presence of TARGET_DATE
