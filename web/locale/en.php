@@ -65,10 +65,10 @@ return [
     'form_port_dest_placeholder' => 'Example: 443',
     'form_time_start_label' => 'Start (ts):',
     'form_time_end_label' => 'End (te):',
-    'form_button_get_data' => 'Get data & Display on page', // Changed text
+    'form_button_get_data' => 'Get data and Display on page', // Changed text
     'form_button_get_data_loading' => 'Loading...',
     'form_button_cancel' => 'Cancel Query',
-    'form_button_export_csv' => 'Get data & Export to CSV', // Changed text
+    'form_button_export_csv' => 'Get data and Export to CSV', // Changed text
     'form_button_get_data_disabled_tooltip' => 'Database connection error',
     'form_alert_no_field_selected' => 'Please select at least one field to display (or "* (All Fields)").',
     'form_alert_no_filter' => 'Please provide at least one filter criterion (IP or port). Querying all data without filters is not allowed.',
