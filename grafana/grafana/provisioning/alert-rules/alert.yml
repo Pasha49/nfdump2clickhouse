@@ -1,0 +1,92 @@
+apiVersion: 1
+groups:
+    - orgId: 1
+      name: 1 hour
+      folder: netflow
+      interval: 1h
+      rules:
+        - uid: cekn8i831454wb
+          title: Missing NetFlow Data Minutes (Hourly Check)
+          condition: C
+          data:
+            - refId: A
+              queryType: table
+              relativeTimeRange:
+                from: 600
+                to: 0
+              datasourceUid: PDEE91DDB90597936
+              model:
+                editorType: sql
+                format: 1
+                intervalMs: 1000
+                maxDataPoints: 43200
+                meta:
+                    builderOptions:
+                        columns: []
+                        database: ""
+                        limit: 1000
+                        mode: list
+                        queryType: table
+                        table: ""
+                pluginVersion: 4.8.2
+                queryType: table
+                rawSql: "WITH\n    toStartOfMinute(subtractHours(now(), 6)) AS check_start_time, \n    toStartOfMinute(subtractHours(now(), 3)) AS check_end_time    \nSELECT\n    dateDiff('minute', check_start_time, check_end_time)\n    -\n    count(DISTINCT toStartOfMinute(ts))\n    AS missing_minutes_count\nFROM\n    nfdump.flows \nWHERE\n    ts >= check_start_time AND ts < check_end_time"
+                refId: A
+            - refId: B
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params: []
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - B
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: A
+                intervalMs: 1000
+                maxDataPoints: 43200
+                reducer: last
+                refId: B
+                type: reduce
+            - refId: C
+              datasourceUid: __expr__
+              model:
+                conditions:
+                    - evaluator:
+                        params:
+                            - 1
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                            - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                datasource:
+                    type: __expr__
+                    uid: __expr__
+                expression: B
+                intervalMs: 1000
+                maxDataPoints: 43200
+                refId: C
+                type: threshold
+          noDataState: NoData
+          execErrState: Error
+          annotations:
+            description: Data missing between {{ $query.check_start_time | strftime "%Y-%m-%d %H:%M" }} and {{ $query.check_end_time | strftime "%Y-%m-%d %H:%M" }}.
+            summary: Missing {{ $value }} minute(s) of NetFlow data in the last checked interval.
+          isPaused: false
+          notification_settings:
+            receiver: User_test
