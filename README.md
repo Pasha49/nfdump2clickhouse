@@ -14,30 +14,45 @@ The primary goal of this fork is to adapt the tool for specific needs and add fu
 
 
 *   **Configurable Intermediate Format Conversion:**
-    *   The conversion **CSV** and **Parquet** formats directory is configurable, allowing the use of locations like `/dev/shm` (**tmpfs**) to minimize disk I/O operations.
+    *   The conversion directory for intermediate CSV and Parquet formats is configurable, allowing the use of locations like `/dev/shm` (tmpfs) to minimize disk I/O operations.
 *   **Nfdump File Timestamp Check:**
     *   Implemented checks on nfdump file timestamps to handle potential delays caused by slow network file copying, ensuring more robust processing.
-*   **Optimized ClickHouse Table Schema:**
+*   **Optimized ClickHouse Table Schema & Configuration:**
     *   Modified the table structure for faster query performance, particularly when filtering on `ts` (timestamp start), `te` (timestamp end), `sa` (source address), `da` (destination address), `sp` (source port), and `dp` (destination port).
     *   Added the `nsa` (Next-Hop IP Address) field.
     *   Removed several fields deemed unnecessary for this fork's specific use case.
-    *   Changed partitioning to **daily intervals** (1 day) as data lookups are typically performed within a single day.
-    *   Set a default data **TTL of 1 year**.
-    *   Adjusted column data types to **optimize disk space usage**.
+    *   Changed partitioning to daily intervals (1 day) as data lookups are typically performed within a single day.
+    *   Set a default data TTL of 1 year.
+    *   Adjusted column data types to optimize disk space usage.
+    *   **Added ASN Database Integration:** Included a script to convert ASN databases (e.g., from CSV integer ranges) into CIDR format. Provides configuration examples for loading this data into a ClickHouse IP Trie dictionary for efficient ASN lookups during queries.
+    *   **Low-RAM ClickHouse Configuration Support:** Included example configurations for running ClickHouse effectively on servers with limited RAM resources.
 *   **Enhanced Logging:**
     *   Increased the verbosity and detail of logging messages for better monitoring and troubleshooting.
 *   **Deferred Protocol Resolution:**
-    *   Removed protocol name resolution (e.g., mapping number 6 to 'TCP') from the data ingestion script. This significantly **reduces database storage requirements**.
-    *   Protocol resolution is now handled dynamically within the **web interface** when querying and displaying data.
-*   **Low-RAM ClickHouse Configuration Support:**
-    *   Included example configurations for running ClickHouse effectively on servers with limited RAM resources.
-*   **Minor Fixes:**
-    *   Incorporated various minor bug fixes and code improvements.
-*   **Data Integrity Check Scripts:**
-    *   Added auxiliary scripts to help verify the continuity of data in the ClickHouse database, specifically for detecting potential time gaps where NetFlow data might be missing.
-*   **Web Interface:**
+    *   Removed protocol name resolution (e.g., mapping number `6` to 'TCP') from the data ingestion script. This significantly reduces database storage requirements.
+    *   Protocol resolution is now handled dynamically within the web interface or analysis tools (like Grafana) when querying and displaying data.
+*   **[Grafana Integration:](grafana/README.md)**
+    *   **Data Integrity Alerts:** Configured Grafana alerts to monitor NetFlow data integrity (e.g., detecting missing time intervals).
+    *   **Comprehensive Dashboard:** Added a Grafana dashboard featuring:
+        *   Database and partition (days) size and date monitoring.
+        *   NetFlow data continuity checks (verifying minute-by-minute data presence).
+        *   Top ASN organizations by traffic volume.
+        *   ASN traffic trends and comparisons over time.
+        *   Protocol distribution statistics.
+        *   Anomaly Detection Panels including:
+            *   Internal host-to-host communication monitoring.
+            *   Potential DNS flood indicators.
+            *   Port scanning detection.
+            *   Top source/destination IP addresses.
+            *   Hosts with a high percentage of small packets (potential latency indicator).
+            *   Top flows by average speed.
+*   **[Web Interface:](web/README.md)**
     *   Added a web-based user interface for querying, viewing, and analyzing the NetFlow data stored in ClickHouse.
-
+*   **NetFlow Data Utilities:**
+    *   **NetFlow v5 to v9 Conversion:** Included a script for converting legacy NetFlow v5 data to NetFlow v9 format, useful for processing archived logs.
+    *   **Data Integrity Check Scripts:** Script (for `cron` jobs) to periodically check for missing minute intervals or other potential time gaps in the ClickHouse database, complementing the Grafana dashboard checks.
+*   **Minor Fixes:**
+    *   Incorporated various minor bug fixes and code improvements throughout the system.
 ---
 
 ## Introduction
@@ -75,6 +90,8 @@ The image below (adapted from a [paper describing the principe of operation of n
 
 Only the fields from the netflow records that are relevant for the goal are converted and ingested into clickhouse. These are listed below, with their data type in the clickhouse database:
 
+**Original table:**
+
 | *name*  | *description*                                                                                     | *data type* |
 |---------|---------------------------------------------------------------------------------------------------|-------------|
 | ts      | Start time of the flow                                                                            | DateTime    |
@@ -96,6 +113,24 @@ Only the fields from the netflow records that are relevant for the goal are conv
 | das     | Destination AS number                                                                             | UInt16      |
 | exid    | Exporter id                                                                                       | UInt16      |
 | flowsrc | Additional label added by nfdump2clickhouse. <br/>Can be set in the config file per flow exporter | String      |
+
+**Fork table:**
+| *name*  | *description*                                                                                     | *data type* |
+|---------|---------------------------------------------------------------------------------------------------|-------------|
+| ts      | Start time of the flow                                                                            | DateTime    |
+| te      | End time of the flow                                                                              | DateTime    |
+| sa      | Source IP address                                                                                 | IPv4        |
+| da      | Destination IP address                                                                            | IPv4        |
+| sp      | Source port                                                                                       | UInt16      |
+| dp      | Destination port                                                                                  | UInt16      |
+| pr      | Protocol (e.g. 'TCP' or 'UDP')                                                                    | UInt8       |
+| ipkt    | Number of packets in this flow                                                                    | UInt64      |
+| ibyt    | Number of bytes in this flow                                                                      | UInt64      |
+| nsa     | Nat event address                                                                                 | IPv4        |
+| in      | Input interface number                                                                            | UInt16      |
+| out     | Output interface number                                                                           | UInt16      |
+| exid    | Exporter id                                                                                       | UInt16      |
+| flowsrc | Additional label added by nfdump2clickhouse. <br/>Can be set in the config file per flow exporter | UInt16      |
 
 Please be aware that since the conversion takes place directly from the nfcapd files stored (before any aggregation and/or filtering), this means that flows are 'one-sided'; so a connection between a webbrowser X and a webserver Y will show up as two flows: one with IP address and port of X as a source and those of Y as a destination, and one flow that covers the other way around. This is also why the *opkt* and *obyt* fields from netflow records aren't stored, since they will always be zero because of this.
 
@@ -265,15 +300,18 @@ ch_ttl=30
 # If your nfdump version is newer than 1.7.4
 #use_fmt=True
 
-[router1]
+[1]
 watchdir=watch
-
+#temp_dir=/mnt/tmpfs/
+#stability_delay_seconds = 10
+#stability_max_checks = 15
+#stability_check_interval_seconds = 2.0  
 # Normally one process per watch should be sufficient.
 # If conversion takes longer than rotation time (normally 5 minutes)
 # then you can specify the numbers of workers for this watch explicitly
 #workers=2
 #
-#[router2]
+#[2]
 #watchdir=/nfsen/partition-data/live/router2
 #ch_table=nfsen_alt.flows2
 ```
@@ -317,7 +355,8 @@ Below are some example queries to get started. These assume you are using the re
 
 ``` select * from flows where ts>'2024-01-01' and da in ('1.2.3.4', '10.11.12.13') and dp=100;```
 
-## fork instructions
+
+## Utils instructions
 
 
 Checks whether all data has been written to the database.
@@ -326,5 +365,9 @@ If there was a problem with clickhouse or nfcapd and some data is missing, the s
 ```
 ./check_days.sh               # Checking today and yesterday
 ./check_days.sh 2025-04-15    # Checking a certain day
+./check_days.sh [date] [output_dir] # Checking with output to file
 ```
-
+Convert all netflow v5 files in a folder to netflow v9 files
+```
+./convert_v5-v9.sh path_to_v5_dir path_to_v9_dir #The same path can be used
+```
