@@ -681,7 +681,7 @@
             "h": 11,
             "w": 24,
             "x": 0,
-            "y": 10
+            "y": 246
           },
           "id": 25,
           "options": {
@@ -862,7 +862,7 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 122
+            "y": 358
           },
           "id": 21,
           "options": {
@@ -969,7 +969,7 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 122
+            "y": 358
           },
           "id": 26,
           "options": {
@@ -1079,7 +1079,7 @@
       "type": "row"
     },
     {
-      "collapsed": false,
+      "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
@@ -1087,185 +1087,186 @@
         "y": 10
       },
       "id": 36,
-      "panels": [],
+      "panels": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 21,
+            "w": 12,
+            "x": 0,
+            "y": 11
+          },
+          "id": 34,
+          "options": {
+            "colorSchemeParams": {
+              "colorScheme": "Group",
+              "gradientColors": [
+                "#73bf69",
+                "#FF9830"
+              ],
+              "gradientThresholds": "0,100000000000",
+              "groupDepthColors": [
+                "#FFF899",
+                "#F2495C"
+              ],
+              "thresholdColors": [
+                "#73bf69",
+                "#FAD22A",
+                "#f2495c"
+              ],
+              "thresholds": "20,50"
+            },
+            "decimals": "2",
+            "displayLabels": [
+              "name"
+            ],
+            "groupBy": "Label",
+            "groupLabels": [
+              "country_code",
+              "asn_organization"
+            ],
+            "groupSeparator": ",",
+            "stat": "current",
+            "unit": "none"
+          },
+          "pluginVersion": "2.0.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "WITH\n    top_asns AS (\n        SELECT\n            dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_org_for_ranking,\n            sum(ibyt) AS total_asn_bytes\n        FROM ${database}.${table} \n        WHERE\n            $__timeFilter(ts)\n            AND NOT (\n                isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n                isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n                isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n            )\n            AND asn_org_for_ranking NOT LIKE 'Unknown%'\n        GROUP BY\n            asn_org_for_ranking\n        ORDER BY\n            total_asn_bytes DESC\n        LIMIT 30\n    )\nSELECT\n    dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_organization,\n    dictGetStringOrDefault('geoip_country', 'country_code', tuple(sa), '??') AS country_code,\n    sum(ibyt) AS traffic_bytes\nFROM ${database}.${table} \nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\n    AND asn_organization IN (SELECT asn_org_for_ranking FROM top_asns)\n    AND country_code != '??'\nGROUP BY\n    asn_organization,\n    country_code\nHAVING\n    traffic_bytes > 0 \nORDER BY\n    asn_organization ASC,\n    traffic_bytes DESC;",
+              "refId": "A"
+            }
+          ],
+          "title": "Country to ASN",
+          "transformations": [
+            {
+              "id": "partitionByValues",
+              "options": {
+                "fields": [
+                  "asn_organization",
+                  "country_code",
+                  "traffic_bytes"
+                ],
+                "keepFields": true,
+                "naming": {
+                  "asLabels": true
+                }
+              }
+            }
+          ],
+          "type": "digrich-bubblechart-panel"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 21,
+            "w": 12,
+            "x": 12,
+            "y": 11
+          },
+          "id": 35,
+          "options": {
+            "colorSchemeParams": {
+              "colorScheme": "Group",
+              "gradientColors": [
+                "#73bf69",
+                "#FF9830"
+              ],
+              "gradientThresholds": "0,100000000000",
+              "groupDepthColors": [
+                "#C8F2C2",
+                "#B877D9"
+              ],
+              "thresholdColors": [
+                "#73bf69",
+                "#FAD22A",
+                "#f2495c"
+              ],
+              "thresholds": "20,50"
+            },
+            "decimals": "2",
+            "displayLabels": [
+              "name"
+            ],
+            "groupBy": "Label",
+            "groupLabels": [
+              "asn_organization",
+              "country_code"
+            ],
+            "groupSeparator": ",",
+            "stat": "current",
+            "unit": "none"
+          },
+          "pluginVersion": "2.0.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "WITH\n    top_asns AS (\n        SELECT\n            dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_org_for_ranking,\n            sum(ibyt) AS total_asn_bytes\n        FROM ${database}.${table} \n        WHERE\n            $__timeFilter(ts)\n            AND NOT (\n                isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n                isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n                isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n            )\n            AND asn_org_for_ranking NOT LIKE 'Unknown%'\n        GROUP BY\n            asn_org_for_ranking\n        ORDER BY\n            total_asn_bytes DESC\n        LIMIT 30\n    )\nSELECT\n    dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_organization,\n    dictGetStringOrDefault('geoip_country', 'country_code', tuple(sa), '??') AS country_code,\n    sum(ibyt) AS traffic_bytes\nFROM ${database}.${table} \nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\n    AND asn_organization IN (SELECT asn_org_for_ranking FROM top_asns)\n    AND country_code != '??'\nGROUP BY\n    asn_organization,\n    country_code\nHAVING\n    traffic_bytes > 0 \nORDER BY\n    asn_organization ASC,\n    traffic_bytes DESC;",
+              "refId": "A"
+            }
+          ],
+          "title": "ASN to Country",
+          "transformations": [
+            {
+              "id": "partitionByValues",
+              "options": {
+                "fields": [
+                  "asn_organization",
+                  "country_code",
+                  "traffic_bytes"
+                ],
+                "keepFields": true,
+                "naming": {
+                  "asLabels": true
+                }
+              }
+            }
+          ],
+          "type": "digrich-bubblechart-panel"
+        }
+      ],
       "title": "Bubble Chart",
       "type": "row"
-    },
-    {
-      "datasource": {
-        "type": "grafana-clickhouse-datasource",
-        "uid": "PDEE91DDB90597936"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 21,
-        "w": 12,
-        "x": 0,
-        "y": 11
-      },
-      "id": 34,
-      "options": {
-        "colorSchemeParams": {
-          "colorScheme": "Group",
-          "gradientColors": [
-            "#73bf69",
-            "#FF9830"
-          ],
-          "gradientThresholds": "0,100000000000",
-          "groupDepthColors": [
-            "#FFF899",
-            "#F2495C"
-          ],
-          "thresholdColors": [
-            "#73bf69",
-            "#FAD22A",
-            "#f2495c"
-          ],
-          "thresholds": "20,50"
-        },
-        "decimals": "2",
-        "displayLabels": [
-          "name"
-        ],
-        "groupBy": "Label",
-        "groupLabels": [
-          "country_code",
-          "asn_organization"
-        ],
-        "groupSeparator": ",",
-        "stat": "current",
-        "unit": "none"
-      },
-      "pluginVersion": "2.0.1",
-      "targets": [
-        {
-          "editorType": "sql",
-          "format": 1,
-          "meta": {
-            "builderOptions": {
-              "columns": [],
-              "database": "",
-              "limit": 1000,
-              "mode": "list",
-              "queryType": "table",
-              "table": ""
-            }
-          },
-          "pluginVersion": "4.8.2",
-          "queryType": "table",
-          "rawSql": "WITH\n    top_asns AS (\n        SELECT\n            dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_org_for_ranking,\n            sum(ibyt) AS total_asn_bytes\n        FROM ${database}.${table} \n        WHERE\n            $__timeFilter(ts)\n            AND NOT (\n                isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n                isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n                isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n            )\n            AND asn_org_for_ranking NOT LIKE 'Unknown%'\n        GROUP BY\n            asn_org_for_ranking\n        ORDER BY\n            total_asn_bytes DESC\n        LIMIT 30\n    )\nSELECT\n    dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_organization,\n    dictGetStringOrDefault('geoip_country', 'country_code', tuple(sa), '??') AS country_code,\n    sum(ibyt) AS traffic_bytes\nFROM ${database}.${table} \nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\n    AND asn_organization IN (SELECT asn_org_for_ranking FROM top_asns)\n    AND country_code != '??'\nGROUP BY\n    asn_organization,\n    country_code\nHAVING\n    traffic_bytes > 0 \nORDER BY\n    asn_organization ASC,\n    traffic_bytes DESC;",
-          "refId": "A"
-        }
-      ],
-      "title": "Country to ASN",
-      "transformations": [
-        {
-          "id": "partitionByValues",
-          "options": {
-            "fields": [
-              "asn_organization",
-              "country_code",
-              "traffic_bytes"
-            ],
-            "keepFields": true,
-            "naming": {
-              "asLabels": true
-            }
-          }
-        }
-      ],
-      "type": "digrich-bubblechart-panel"
-    },
-    {
-      "datasource": {
-        "type": "grafana-clickhouse-datasource",
-        "uid": "PDEE91DDB90597936"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 21,
-        "w": 12,
-        "x": 12,
-        "y": 11
-      },
-      "id": 35,
-      "options": {
-        "colorSchemeParams": {
-          "colorScheme": "Group",
-          "gradientColors": [
-            "#73bf69",
-            "#FF9830"
-          ],
-          "gradientThresholds": "0,100000000000",
-          "groupDepthColors": [
-            "#C8F2C2",
-            "#B877D9"
-          ],
-          "thresholdColors": [
-            "#73bf69",
-            "#FAD22A",
-            "#f2495c"
-          ],
-          "thresholds": "20,50"
-        },
-        "decimals": "2",
-        "displayLabels": [
-          "name"
-        ],
-        "groupBy": "Label",
-        "groupLabels": [
-          "asn_organization",
-          "country_code"
-        ],
-        "groupSeparator": ",",
-        "stat": "current",
-        "unit": "none"
-      },
-      "pluginVersion": "2.0.1",
-      "targets": [
-        {
-          "editorType": "sql",
-          "format": 1,
-          "meta": {
-            "builderOptions": {
-              "columns": [],
-              "database": "",
-              "limit": 1000,
-              "mode": "list",
-              "queryType": "table",
-              "table": ""
-            }
-          },
-          "pluginVersion": "4.8.2",
-          "queryType": "table",
-          "rawSql": "WITH\n    top_asns AS (\n        SELECT\n            dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_org_for_ranking,\n            sum(ibyt) AS total_asn_bytes\n        FROM ${database}.${table} \n        WHERE\n            $__timeFilter(ts)\n            AND NOT (\n                isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n                isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n                isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n            )\n            AND asn_org_for_ranking NOT LIKE 'Unknown%'\n        GROUP BY\n            asn_org_for_ranking\n        ORDER BY\n            total_asn_bytes DESC\n        LIMIT 30\n    )\nSELECT\n    dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_organization,\n    dictGetStringOrDefault('geoip_country', 'country_code', tuple(sa), '??') AS country_code,\n    sum(ibyt) AS traffic_bytes\nFROM ${database}.${table} \nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\n    AND asn_organization IN (SELECT asn_org_for_ranking FROM top_asns)\n    AND country_code != '??'\nGROUP BY\n    asn_organization,\n    country_code\nHAVING\n    traffic_bytes > 0 \nORDER BY\n    asn_organization ASC,\n    traffic_bytes DESC;",
-          "refId": "A"
-        }
-      ],
-      "title": "ASN to Country",
-      "transformations": [
-        {
-          "id": "partitionByValues",
-          "options": {
-            "fields": [
-              "asn_organization",
-              "country_code",
-              "traffic_bytes"
-            ],
-            "keepFields": true,
-            "naming": {
-              "asLabels": true
-            }
-          }
-        }
-      ],
-      "type": "digrich-bubblechart-panel"
     },
     {
       "collapsed": true,
@@ -1273,7 +1274,220 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 32
+        "y": 11
+      },
+      "id": 37,
+      "panels": [
+        {
+          "datasource": {
+            "type": "datasource",
+            "uid": "grafana"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "thresholdsStyle": {
+                  "mode": "color",
+                  "thresholds": []
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 17,
+            "w": 5,
+            "x": 0,
+            "y": 12
+          },
+          "id": 38,
+          "options": {
+            "alertCustomMessage": "",
+            "alwaysVisibleFilter": false,
+            "autoScroll": false,
+            "browserTabNamePattern": "",
+            "collapsedByDefault": false,
+            "customValue": false,
+            "displayMode": "minimize",
+            "emptyValue": false,
+            "favorites": {
+              "enabled": false,
+              "storage": "browser"
+            },
+            "filter": false,
+            "groupSelection": false,
+            "header": false,
+            "isMinimizeForTable": false,
+            "isUseLocalTime": false,
+            "minimizeOutputFormat": "text",
+            "padding": 10,
+            "persistent": false,
+            "saveSelectedGroup": false,
+            "saveSelectedGroupKey": "",
+            "showGroupTotal": false,
+            "showLabel": true,
+            "showName": false,
+            "showResetButton": false,
+            "showTotal": false,
+            "statusSort": false,
+            "sticky": false,
+            "tabsInOrder": true,
+            "variable": "Country"
+          },
+          "pluginVersion": "3.9.0",
+          "targets": [
+            {
+              "datasource": {
+                "type": "datasource",
+                "uid": "grafana"
+              },
+              "queryType": "randomWalk",
+              "refId": "A"
+            }
+          ],
+          "title": "Panel Title",
+          "type": "volkovlabs-variable-panel"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${datasource}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "fillOpacity": 66,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "lineWidth": 1,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 17,
+            "w": 19,
+            "x": 5,
+            "y": 12
+          },
+          "id": 39,
+          "interval": "3m",
+          "options": {
+            "barRadius": 0,
+            "barWidth": 1,
+            "colorByField": "pr",
+            "fullHighlight": false,
+            "groupWidth": 0.7,
+            "legend": {
+              "calcs": [
+                "last",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "right",
+              "showLegend": true,
+              "sortBy": "Last",
+              "sortDesc": true,
+              "width": 400
+            },
+            "orientation": "auto",
+            "showValue": "auto",
+            "stacking": "normal",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "asc"
+            },
+            "xField": "time",
+            "xTickLabelRotation": 0,
+            "xTickLabelSpacing": 100
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "${datasource}"
+              },
+              "editorType": "sql",
+              "format": 0,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "timeseries",
+              "rawSql": "WITH\n    target_country_codes_array AS (\n        SELECT\n            arrayMap(\n                x -> splitByChar(':', x)[1], \n                arrayMap(\n                    y -> replaceRegexpAll(y, '^''|''$', ''), \n                    splitByString(',', '${Country:csv}')    \n                )\n            ) AS codes\n    ),\n    top_asns_for_countries AS (\n        SELECT\n            dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_org_for_ranking,\n            sum(ibyt) AS total_asn_bytes\n        FROM ${database}.${table}\n        WHERE\n            $__timeFilter(ts) \n            AND dictGetStringOrDefault('geoip_country', 'country_code', tuple(sa), '??') IN (SELECT arrayJoin(codes) FROM target_country_codes_array)\n            AND NOT (\n                isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n                isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n                isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n            )\n            AND asn_org_for_ranking NOT LIKE 'Unknown%'\n        GROUP BY\n            asn_org_for_ranking\n        ORDER BY\n            total_asn_bytes DESC\n        LIMIT 40 \n    )\nSELECT\n    $__timeInterval(ts) AS time, \n    dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS source_organization,\n    sum(ibyt) AS asn_traffic_bytes\nFROM ${database}.${table}\nWHERE\n    $__timeFilter(ts)           \n    AND dictGetStringOrDefault('geoip_country', 'country_code', tuple(sa), '??') IN (SELECT arrayJoin(codes) FROM target_country_codes_array)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\n    AND source_organization IN (SELECT asn_org_for_ranking FROM top_asns_for_countries)\nGROUP BY\n    time,\n    source_organization\nORDER BY\n    time ASC,\n    source_organization ASC;",
+              "refId": "A"
+            }
+          ],
+          "title": "ASN time top 30 (download)",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {}
+            }
+          ],
+          "type": "barchart"
+        }
+      ],
+      "title": "Coutry filter",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 12
       },
       "id": 20,
       "panels": [
@@ -1326,7 +1540,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 31
+            "y": 224
           },
           "id": 19,
           "interval": "5m",
@@ -1400,7 +1614,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 33
+        "y": 13
       },
       "id": 29,
       "panels": [
@@ -1478,7 +1692,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 287
+            "y": 523
           },
           "id": 28,
           "interval": "5m",
@@ -1552,7 +1766,257 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 34
+        "y": 14
+      },
+      "id": 13,
+      "panels": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "fillOpacity": 80,
+                "gradientMode": "hue",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "lineWidth": 1,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "total_bytes"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "green",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 17,
+            "w": 12,
+            "x": 0,
+            "y": 785
+          },
+          "id": 10,
+          "options": {
+            "barRadius": 0,
+            "barWidth": 0.97,
+            "fullHighlight": false,
+            "groupWidth": 0.7,
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": false
+            },
+            "orientation": "horizontal",
+            "showValue": "auto",
+            "stacking": "none",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            },
+            "xField": "destination_org",
+            "xTickLabelRotation": 0,
+            "xTickLabelSpacing": 0
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "WITH\n    dictGetStringOrDefault(\n        'asn_data',\n        'autonomous_system_organization',\n        tuple(sa),\n        'Unknown / Private IP'\n    ) AS destination_org\nSELECT\n    destination_org,\n    sum(ibyt) AS total_bytes\nFROM ${database}.${table}\nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\nGROUP BY\n    destination_org\nORDER BY\n    total_bytes DESC\nLIMIT 30",
+              "refId": "A"
+            }
+          ],
+          "title": "Download / organisation",
+          "type": "barchart"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "fillOpacity": 80,
+                "gradientMode": "hue",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "lineWidth": 1,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "total_bytes"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "semi-dark-yellow",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 17,
+            "w": 12,
+            "x": 12,
+            "y": 785
+          },
+          "id": 11,
+          "options": {
+            "barRadius": 0,
+            "barWidth": 0.97,
+            "fullHighlight": false,
+            "groupWidth": 0.7,
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": false
+            },
+            "orientation": "horizontal",
+            "showValue": "auto",
+            "stacking": "none",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            },
+            "xField": "destination_org",
+            "xTickLabelRotation": 0,
+            "xTickLabelSpacing": 0
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "WITH\n    dictGetStringOrDefault(\n        'asn_data',\n        'autonomous_system_organization',\n        tuple(da),\n        'Unknown / Private IP'\n    ) AS destination_org\nSELECT\n    destination_org,\n    sum(ibyt) AS total_bytes\nFROM ${database}.${table}\nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(da), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(da), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(da), '192.168.0.0/16')\n    )\nGROUP BY\n    destination_org\nORDER BY\n    total_bytes DESC\nLIMIT 30",
+              "refId": "A"
+            }
+          ],
+          "title": "Upload / organisation",
+          "type": "barchart"
+        }
+      ],
+      "title": "ASN bytes per company",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 15
       },
       "id": 31,
       "panels": [
@@ -1605,7 +2069,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 237
+            "y": 109
           },
           "id": 30,
           "interval": "5m",
@@ -1679,7 +2143,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 35
+        "y": 16
       },
       "id": 14,
       "panels": [
@@ -1811,7 +2275,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 432
+            "y": 668
           },
           "id": 6,
           "interval": "3m",
@@ -1946,7 +2410,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 432
+            "y": 668
           },
           "id": 2,
           "interval": "5m",
@@ -2116,7 +2580,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 477
+            "y": 713
           },
           "id": 5,
           "interval": "5m",
@@ -2240,7 +2704,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 477
+            "y": 713
           },
           "id": 8,
           "interval": "1m",
@@ -2363,7 +2827,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 486
+            "y": 722
           },
           "id": 18,
           "interval": "1m",
@@ -2414,257 +2878,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 36
-      },
-      "id": 13,
-      "panels": [
-        {
-          "datasource": {
-            "type": "grafana-clickhouse-datasource",
-            "uid": "PDEE91DDB90597936"
-          },
-          "fieldConfig": {
-            "defaults": {
-              "color": {
-                "mode": "palette-classic"
-              },
-              "custom": {
-                "axisBorderShow": false,
-                "axisCenteredZero": false,
-                "axisColorMode": "text",
-                "axisLabel": "",
-                "axisPlacement": "auto",
-                "fillOpacity": 80,
-                "gradientMode": "hue",
-                "hideFrom": {
-                  "legend": false,
-                  "tooltip": false,
-                  "viz": false
-                },
-                "lineWidth": 1,
-                "scaleDistribution": {
-                  "type": "linear"
-                },
-                "thresholdsStyle": {
-                  "mode": "off"
-                }
-              },
-              "mappings": [],
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green"
-                  },
-                  {
-                    "color": "red",
-                    "value": 80
-                  }
-                ]
-              },
-              "unit": "bytes"
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "total_bytes"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "fixedColor": "green",
-                      "mode": "fixed"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          "gridPos": {
-            "h": 17,
-            "w": 12,
-            "x": 0,
-            "y": 549
-          },
-          "id": 10,
-          "options": {
-            "barRadius": 0,
-            "barWidth": 0.97,
-            "fullHighlight": false,
-            "groupWidth": 0.7,
-            "legend": {
-              "calcs": [],
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": false
-            },
-            "orientation": "horizontal",
-            "showValue": "auto",
-            "stacking": "none",
-            "tooltip": {
-              "hideZeros": false,
-              "mode": "single",
-              "sort": "none"
-            },
-            "xField": "destination_org",
-            "xTickLabelRotation": 0,
-            "xTickLabelSpacing": 0
-          },
-          "pluginVersion": "11.6.1",
-          "targets": [
-            {
-              "editorType": "sql",
-              "format": 1,
-              "meta": {
-                "builderOptions": {
-                  "columns": [],
-                  "database": "",
-                  "limit": 1000,
-                  "mode": "list",
-                  "queryType": "table",
-                  "table": ""
-                }
-              },
-              "pluginVersion": "4.8.2",
-              "queryType": "table",
-              "rawSql": "WITH\n    dictGetStringOrDefault(\n        'asn_data',\n        'autonomous_system_organization',\n        tuple(sa),\n        'Unknown / Private IP'\n    ) AS destination_org\nSELECT\n    destination_org,\n    sum(ibyt) AS total_bytes\nFROM ${database}.${table}\nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\nGROUP BY\n    destination_org\nORDER BY\n    total_bytes DESC\nLIMIT 30",
-              "refId": "A"
-            }
-          ],
-          "title": "Download / organisation",
-          "type": "barchart"
-        },
-        {
-          "datasource": {
-            "type": "grafana-clickhouse-datasource",
-            "uid": "PDEE91DDB90597936"
-          },
-          "fieldConfig": {
-            "defaults": {
-              "color": {
-                "mode": "palette-classic"
-              },
-              "custom": {
-                "axisBorderShow": false,
-                "axisCenteredZero": false,
-                "axisColorMode": "text",
-                "axisLabel": "",
-                "axisPlacement": "auto",
-                "fillOpacity": 80,
-                "gradientMode": "hue",
-                "hideFrom": {
-                  "legend": false,
-                  "tooltip": false,
-                  "viz": false
-                },
-                "lineWidth": 1,
-                "scaleDistribution": {
-                  "type": "linear"
-                },
-                "thresholdsStyle": {
-                  "mode": "off"
-                }
-              },
-              "mappings": [],
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green"
-                  },
-                  {
-                    "color": "red",
-                    "value": 80
-                  }
-                ]
-              },
-              "unit": "bytes"
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "total_bytes"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "fixedColor": "semi-dark-yellow",
-                      "mode": "fixed"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          "gridPos": {
-            "h": 17,
-            "w": 12,
-            "x": 12,
-            "y": 549
-          },
-          "id": 11,
-          "options": {
-            "barRadius": 0,
-            "barWidth": 0.97,
-            "fullHighlight": false,
-            "groupWidth": 0.7,
-            "legend": {
-              "calcs": [],
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": false
-            },
-            "orientation": "horizontal",
-            "showValue": "auto",
-            "stacking": "none",
-            "tooltip": {
-              "hideZeros": false,
-              "mode": "single",
-              "sort": "none"
-            },
-            "xField": "destination_org",
-            "xTickLabelRotation": 0,
-            "xTickLabelSpacing": 0
-          },
-          "pluginVersion": "11.6.1",
-          "targets": [
-            {
-              "editorType": "sql",
-              "format": 1,
-              "meta": {
-                "builderOptions": {
-                  "columns": [],
-                  "database": "",
-                  "limit": 1000,
-                  "mode": "list",
-                  "queryType": "table",
-                  "table": ""
-                }
-              },
-              "pluginVersion": "4.8.2",
-              "queryType": "table",
-              "rawSql": "WITH\n    dictGetStringOrDefault(\n        'asn_data',\n        'autonomous_system_organization',\n        tuple(da),\n        'Unknown / Private IP'\n    ) AS destination_org\nSELECT\n    destination_org,\n    sum(ibyt) AS total_bytes\nFROM ${database}.${table}\nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(da), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(da), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(da), '192.168.0.0/16')\n    )\nGROUP BY\n    destination_org\nORDER BY\n    total_bytes DESC\nLIMIT 30",
-              "refId": "A"
-            }
-          ],
-          "title": "Upload / organisation",
-          "type": "barchart"
-        }
-      ],
-      "title": "ASN bytes per company",
-      "type": "row"
-    },
-    {
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 37
+        "y": 17
       },
       "id": 16,
       "panels": [
@@ -2708,7 +2922,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 434
+            "y": 670
           },
           "id": 3,
           "options": {
@@ -2852,7 +3066,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 434
+            "y": 670
           },
           "id": 4,
           "options": {
@@ -2998,7 +3212,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 443
+            "y": 679
           },
           "id": 7,
           "interval": "1m",
@@ -3144,7 +3358,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 443
+            "y": 679
           },
           "id": 9,
           "interval": "1m",
@@ -3367,7 +3581,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 452
+            "y": 688
           },
           "id": 12,
           "interval": "1m",
@@ -3594,7 +3808,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 452
+            "y": 688
           },
           "id": 17,
           "interval": "1m",
@@ -3737,7 +3951,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 461
+            "y": 697
           },
           "id": 23,
           "interval": "1m",
@@ -3853,7 +4067,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 38
+        "y": 18
       },
       "id": 33,
       "panels": [
@@ -3894,7 +4108,7 @@
             "h": 16,
             "w": 16,
             "x": 0,
-            "y": 61
+            "y": 112
           },
           "id": 32,
           "options": {
@@ -4015,7 +4229,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 39
+        "y": 19
       },
       "id": 27,
       "panels": [
@@ -4085,7 +4299,7 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 86
+            "y": 322
           },
           "id": 24,
           "options": {
@@ -4250,6 +4464,1270 @@
         "refresh": 1,
         "regex": "",
         "type": "query"
+      },
+      {
+        "current": {
+          "text": [
+            "US:United States",
+            "GB:United Kingdom"
+          ],
+          "value": [
+            "US:United States",
+            "GB:United Kingdom"
+          ]
+        },
+        "includeAll": true,
+        "multi": true,
+        "name": "Country",
+        "options": [
+          {
+            "selected": false,
+            "text": "AD:Andorra",
+            "value": "AD:Andorra"
+          },
+          {
+            "selected": false,
+            "text": "AE:United Arab Emirates",
+            "value": "AE:United Arab Emirates"
+          },
+          {
+            "selected": false,
+            "text": "AF:Afghanistan",
+            "value": "AF:Afghanistan"
+          },
+          {
+            "selected": false,
+            "text": "AG:Antigua and Barbuda",
+            "value": "AG:Antigua and Barbuda"
+          },
+          {
+            "selected": false,
+            "text": "AI:Anguilla",
+            "value": "AI:Anguilla"
+          },
+          {
+            "selected": false,
+            "text": "AL:Albania",
+            "value": "AL:Albania"
+          },
+          {
+            "selected": false,
+            "text": "AM:Armenia",
+            "value": "AM:Armenia"
+          },
+          {
+            "selected": false,
+            "text": "AO:Angola",
+            "value": "AO:Angola"
+          },
+          {
+            "selected": false,
+            "text": "AQ:Antarctica",
+            "value": "AQ:Antarctica"
+          },
+          {
+            "selected": false,
+            "text": "AR:Argentina",
+            "value": "AR:Argentina"
+          },
+          {
+            "selected": false,
+            "text": "AS:American Samoa",
+            "value": "AS:American Samoa"
+          },
+          {
+            "selected": false,
+            "text": "AT:Austria",
+            "value": "AT:Austria"
+          },
+          {
+            "selected": false,
+            "text": "AU:Australia",
+            "value": "AU:Australia"
+          },
+          {
+            "selected": false,
+            "text": "AW:Aruba",
+            "value": "AW:Aruba"
+          },
+          {
+            "selected": false,
+            "text": "AX:Åland Islands",
+            "value": "AX:Åland Islands"
+          },
+          {
+            "selected": false,
+            "text": "AZ:Azerbaijan",
+            "value": "AZ:Azerbaijan"
+          },
+          {
+            "selected": false,
+            "text": "BA:Bosnia and Herzegovina",
+            "value": "BA:Bosnia and Herzegovina"
+          },
+          {
+            "selected": false,
+            "text": "BB:Barbados",
+            "value": "BB:Barbados"
+          },
+          {
+            "selected": false,
+            "text": "BD:Bangladesh",
+            "value": "BD:Bangladesh"
+          },
+          {
+            "selected": false,
+            "text": "BE:Belgium",
+            "value": "BE:Belgium"
+          },
+          {
+            "selected": false,
+            "text": "BF:Burkina Faso",
+            "value": "BF:Burkina Faso"
+          },
+          {
+            "selected": false,
+            "text": "BG:Bulgaria",
+            "value": "BG:Bulgaria"
+          },
+          {
+            "selected": false,
+            "text": "BH:Bahrain",
+            "value": "BH:Bahrain"
+          },
+          {
+            "selected": false,
+            "text": "BI:Burundi",
+            "value": "BI:Burundi"
+          },
+          {
+            "selected": false,
+            "text": "BJ:Benin",
+            "value": "BJ:Benin"
+          },
+          {
+            "selected": false,
+            "text": "BL:Saint Barthélemy",
+            "value": "BL:Saint Barthélemy"
+          },
+          {
+            "selected": false,
+            "text": "BM:Bermuda",
+            "value": "BM:Bermuda"
+          },
+          {
+            "selected": false,
+            "text": "BN:Brunei Darussalam",
+            "value": "BN:Brunei Darussalam"
+          },
+          {
+            "selected": false,
+            "text": "BO:Bolivia",
+            "value": "BO:Bolivia"
+          },
+          {
+            "selected": false,
+            "text": "BQ:Bonaire",
+            "value": "BQ:Bonaire"
+          },
+          {
+            "selected": false,
+            "text": "BR:Brazil",
+            "value": "BR:Brazil"
+          },
+          {
+            "selected": false,
+            "text": "BS:Bahamas",
+            "value": "BS:Bahamas"
+          },
+          {
+            "selected": false,
+            "text": "BT:Bhutan",
+            "value": "BT:Bhutan"
+          },
+          {
+            "selected": false,
+            "text": "BV:Bouvet Island",
+            "value": "BV:Bouvet Island"
+          },
+          {
+            "selected": false,
+            "text": "BW:Botswana",
+            "value": "BW:Botswana"
+          },
+          {
+            "selected": false,
+            "text": "BY:Belarus",
+            "value": "BY:Belarus"
+          },
+          {
+            "selected": false,
+            "text": "BZ:Belize",
+            "value": "BZ:Belize"
+          },
+          {
+            "selected": false,
+            "text": "CA:Canada",
+            "value": "CA:Canada"
+          },
+          {
+            "selected": false,
+            "text": "CC:Cocos (Keeling) Islands",
+            "value": "CC:Cocos (Keeling) Islands"
+          },
+          {
+            "selected": false,
+            "text": "CD:Congo",
+            "value": "CD:Congo"
+          },
+          {
+            "selected": false,
+            "text": "CF:Central African Republic",
+            "value": "CF:Central African Republic"
+          },
+          {
+            "selected": false,
+            "text": "CG:Congo",
+            "value": "CG:Congo"
+          },
+          {
+            "selected": false,
+            "text": "CH:Switzerland",
+            "value": "CH:Switzerland"
+          },
+          {
+            "selected": false,
+            "text": "CI:Côte d'Ivoire",
+            "value": "CI:Côte d'Ivoire"
+          },
+          {
+            "selected": false,
+            "text": "CK:Cook Islands",
+            "value": "CK:Cook Islands"
+          },
+          {
+            "selected": false,
+            "text": "CL:Chile",
+            "value": "CL:Chile"
+          },
+          {
+            "selected": false,
+            "text": "CM:Cameroon",
+            "value": "CM:Cameroon"
+          },
+          {
+            "selected": false,
+            "text": "CN:China",
+            "value": "CN:China"
+          },
+          {
+            "selected": false,
+            "text": "CO:Colombia",
+            "value": "CO:Colombia"
+          },
+          {
+            "selected": false,
+            "text": "CR:Costa Rica",
+            "value": "CR:Costa Rica"
+          },
+          {
+            "selected": false,
+            "text": "CU:Cuba",
+            "value": "CU:Cuba"
+          },
+          {
+            "selected": false,
+            "text": "CV:Cabo Verde",
+            "value": "CV:Cabo Verde"
+          },
+          {
+            "selected": false,
+            "text": "CW:Curaçao",
+            "value": "CW:Curaçao"
+          },
+          {
+            "selected": false,
+            "text": "CX:Christmas Island",
+            "value": "CX:Christmas Island"
+          },
+          {
+            "selected": false,
+            "text": "CY:Cyprus",
+            "value": "CY:Cyprus"
+          },
+          {
+            "selected": false,
+            "text": "CZ:Czechia",
+            "value": "CZ:Czechia"
+          },
+          {
+            "selected": false,
+            "text": "DE:Germany",
+            "value": "DE:Germany"
+          },
+          {
+            "selected": false,
+            "text": "DJ:Djibouti",
+            "value": "DJ:Djibouti"
+          },
+          {
+            "selected": false,
+            "text": "DK:Denmark",
+            "value": "DK:Denmark"
+          },
+          {
+            "selected": false,
+            "text": "DM:Dominica",
+            "value": "DM:Dominica"
+          },
+          {
+            "selected": false,
+            "text": "DO:Dominican Republic",
+            "value": "DO:Dominican Republic"
+          },
+          {
+            "selected": false,
+            "text": "DZ:Algeria",
+            "value": "DZ:Algeria"
+          },
+          {
+            "selected": false,
+            "text": "EC:Ecuador",
+            "value": "EC:Ecuador"
+          },
+          {
+            "selected": false,
+            "text": "EE:Estonia",
+            "value": "EE:Estonia"
+          },
+          {
+            "selected": false,
+            "text": "EG:Egypt",
+            "value": "EG:Egypt"
+          },
+          {
+            "selected": false,
+            "text": "EH:Western Sahara",
+            "value": "EH:Western Sahara"
+          },
+          {
+            "selected": false,
+            "text": "ER:Eritrea",
+            "value": "ER:Eritrea"
+          },
+          {
+            "selected": false,
+            "text": "ES:Spain",
+            "value": "ES:Spain"
+          },
+          {
+            "selected": false,
+            "text": "ET:Ethiopia",
+            "value": "ET:Ethiopia"
+          },
+          {
+            "selected": false,
+            "text": "FI:Finland",
+            "value": "FI:Finland"
+          },
+          {
+            "selected": false,
+            "text": "FJ:Fiji",
+            "value": "FJ:Fiji"
+          },
+          {
+            "selected": false,
+            "text": "FK:Falkland Islands",
+            "value": "FK:Falkland Islands"
+          },
+          {
+            "selected": false,
+            "text": "FM:Micronesia",
+            "value": "FM:Micronesia"
+          },
+          {
+            "selected": false,
+            "text": "FO:Faroe Islands",
+            "value": "FO:Faroe Islands"
+          },
+          {
+            "selected": false,
+            "text": "FR:France",
+            "value": "FR:France"
+          },
+          {
+            "selected": false,
+            "text": "GA:Gabon",
+            "value": "GA:Gabon"
+          },
+          {
+            "selected": true,
+            "text": "GB:United Kingdom",
+            "value": "GB:United Kingdom"
+          },
+          {
+            "selected": false,
+            "text": "GD:Grenada",
+            "value": "GD:Grenada"
+          },
+          {
+            "selected": false,
+            "text": "GE:Georgia",
+            "value": "GE:Georgia"
+          },
+          {
+            "selected": false,
+            "text": "GF:French Guiana",
+            "value": "GF:French Guiana"
+          },
+          {
+            "selected": false,
+            "text": "GG:Guernsey",
+            "value": "GG:Guernsey"
+          },
+          {
+            "selected": false,
+            "text": "GH:Ghana",
+            "value": "GH:Ghana"
+          },
+          {
+            "selected": false,
+            "text": "GI:Gibraltar",
+            "value": "GI:Gibraltar"
+          },
+          {
+            "selected": false,
+            "text": "GL:Greenland",
+            "value": "GL:Greenland"
+          },
+          {
+            "selected": false,
+            "text": "GM:Gambia",
+            "value": "GM:Gambia"
+          },
+          {
+            "selected": false,
+            "text": "GN:Guinea",
+            "value": "GN:Guinea"
+          },
+          {
+            "selected": false,
+            "text": "GP:Guadeloupe",
+            "value": "GP:Guadeloupe"
+          },
+          {
+            "selected": false,
+            "text": "GQ:Equatorial Guinea",
+            "value": "GQ:Equatorial Guinea"
+          },
+          {
+            "selected": false,
+            "text": "GR:Greece",
+            "value": "GR:Greece"
+          },
+          {
+            "selected": false,
+            "text": "GS:South Georgia",
+            "value": "GS:South Georgia"
+          },
+          {
+            "selected": false,
+            "text": "GT:Guatemala",
+            "value": "GT:Guatemala"
+          },
+          {
+            "selected": false,
+            "text": "GU:Guam",
+            "value": "GU:Guam"
+          },
+          {
+            "selected": false,
+            "text": "GW:Guinea-Bissau",
+            "value": "GW:Guinea-Bissau"
+          },
+          {
+            "selected": false,
+            "text": "GY:Guyana",
+            "value": "GY:Guyana"
+          },
+          {
+            "selected": false,
+            "text": "HK:Hong Kong",
+            "value": "HK:Hong Kong"
+          },
+          {
+            "selected": false,
+            "text": "HM:Heard Island",
+            "value": "HM:Heard Island"
+          },
+          {
+            "selected": false,
+            "text": "HN:Honduras",
+            "value": "HN:Honduras"
+          },
+          {
+            "selected": false,
+            "text": "HR:Croatia",
+            "value": "HR:Croatia"
+          },
+          {
+            "selected": false,
+            "text": "HT:Haiti",
+            "value": "HT:Haiti"
+          },
+          {
+            "selected": false,
+            "text": "HU:Hungary",
+            "value": "HU:Hungary"
+          },
+          {
+            "selected": false,
+            "text": "ID:Indonesia",
+            "value": "ID:Indonesia"
+          },
+          {
+            "selected": false,
+            "text": "IE:Ireland",
+            "value": "IE:Ireland"
+          },
+          {
+            "selected": false,
+            "text": "IL:Israel",
+            "value": "IL:Israel"
+          },
+          {
+            "selected": false,
+            "text": "IM:Isle of Man",
+            "value": "IM:Isle of Man"
+          },
+          {
+            "selected": false,
+            "text": "IN:India",
+            "value": "IN:India"
+          },
+          {
+            "selected": false,
+            "text": "IO:British Indian Ocean Territory",
+            "value": "IO:British Indian Ocean Territory"
+          },
+          {
+            "selected": false,
+            "text": "IQ:Iraq",
+            "value": "IQ:Iraq"
+          },
+          {
+            "selected": false,
+            "text": "IR:Iran",
+            "value": "IR:Iran"
+          },
+          {
+            "selected": false,
+            "text": "IS:Iceland",
+            "value": "IS:Iceland"
+          },
+          {
+            "selected": false,
+            "text": "IT:Italy",
+            "value": "IT:Italy"
+          },
+          {
+            "selected": false,
+            "text": "JE:Jersey",
+            "value": "JE:Jersey"
+          },
+          {
+            "selected": false,
+            "text": "JM:Jamaica",
+            "value": "JM:Jamaica"
+          },
+          {
+            "selected": false,
+            "text": "JO:Jordan",
+            "value": "JO:Jordan"
+          },
+          {
+            "selected": false,
+            "text": "JP:Japan",
+            "value": "JP:Japan"
+          },
+          {
+            "selected": false,
+            "text": "KE:Kenya",
+            "value": "KE:Kenya"
+          },
+          {
+            "selected": false,
+            "text": "KG:Kyrgyzstan",
+            "value": "KG:Kyrgyzstan"
+          },
+          {
+            "selected": false,
+            "text": "KH:Cambodia",
+            "value": "KH:Cambodia"
+          },
+          {
+            "selected": false,
+            "text": "KI:Kiribati",
+            "value": "KI:Kiribati"
+          },
+          {
+            "selected": false,
+            "text": "KM:Comoros",
+            "value": "KM:Comoros"
+          },
+          {
+            "selected": false,
+            "text": "KN:Saint Kitts and Nevis",
+            "value": "KN:Saint Kitts and Nevis"
+          },
+          {
+            "selected": false,
+            "text": "KP:North Korea",
+            "value": "KP:North Korea"
+          },
+          {
+            "selected": false,
+            "text": "KR:South Korea",
+            "value": "KR:South Korea"
+          },
+          {
+            "selected": false,
+            "text": "KW:Kuwait",
+            "value": "KW:Kuwait"
+          },
+          {
+            "selected": false,
+            "text": "KY:Cayman Islands",
+            "value": "KY:Cayman Islands"
+          },
+          {
+            "selected": false,
+            "text": "KZ:Kazakhstan",
+            "value": "KZ:Kazakhstan"
+          },
+          {
+            "selected": false,
+            "text": "LA:Lao People's Democratic Republic",
+            "value": "LA:Lao People's Democratic Republic"
+          },
+          {
+            "selected": false,
+            "text": "LB:Lebanon",
+            "value": "LB:Lebanon"
+          },
+          {
+            "selected": false,
+            "text": "LC:Saint Lucia",
+            "value": "LC:Saint Lucia"
+          },
+          {
+            "selected": false,
+            "text": "LI:Liechtenstein",
+            "value": "LI:Liechtenstein"
+          },
+          {
+            "selected": false,
+            "text": "LK:Sri Lanka",
+            "value": "LK:Sri Lanka"
+          },
+          {
+            "selected": false,
+            "text": "LR:Liberia",
+            "value": "LR:Liberia"
+          },
+          {
+            "selected": false,
+            "text": "LS:Lesotho",
+            "value": "LS:Lesotho"
+          },
+          {
+            "selected": false,
+            "text": "LT:Lithuania",
+            "value": "LT:Lithuania"
+          },
+          {
+            "selected": false,
+            "text": "LU:Luxembourg",
+            "value": "LU:Luxembourg"
+          },
+          {
+            "selected": false,
+            "text": "LV:Latvia",
+            "value": "LV:Latvia"
+          },
+          {
+            "selected": false,
+            "text": "LY:Libya",
+            "value": "LY:Libya"
+          },
+          {
+            "selected": false,
+            "text": "MA:Morocco",
+            "value": "MA:Morocco"
+          },
+          {
+            "selected": false,
+            "text": "MC:Monaco",
+            "value": "MC:Monaco"
+          },
+          {
+            "selected": false,
+            "text": "MD:Moldova",
+            "value": "MD:Moldova"
+          },
+          {
+            "selected": false,
+            "text": "ME:Montenegro",
+            "value": "ME:Montenegro"
+          },
+          {
+            "selected": false,
+            "text": "MF:Saint Martin",
+            "value": "MF:Saint Martin"
+          },
+          {
+            "selected": false,
+            "text": "MG:Madagascar",
+            "value": "MG:Madagascar"
+          },
+          {
+            "selected": false,
+            "text": "MH:Marshall Islands",
+            "value": "MH:Marshall Islands"
+          },
+          {
+            "selected": false,
+            "text": "MK:North Macedonia",
+            "value": "MK:North Macedonia"
+          },
+          {
+            "selected": false,
+            "text": "ML:Mali",
+            "value": "ML:Mali"
+          },
+          {
+            "selected": false,
+            "text": "MM:Myanmar",
+            "value": "MM:Myanmar"
+          },
+          {
+            "selected": false,
+            "text": "MN:Mongolia",
+            "value": "MN:Mongolia"
+          },
+          {
+            "selected": false,
+            "text": "MO:Macao",
+            "value": "MO:Macao"
+          },
+          {
+            "selected": false,
+            "text": "MP:Northern Mariana Islands",
+            "value": "MP:Northern Mariana Islands"
+          },
+          {
+            "selected": false,
+            "text": "MQ:Martinique",
+            "value": "MQ:Martinique"
+          },
+          {
+            "selected": false,
+            "text": "MR:Mauritania",
+            "value": "MR:Mauritania"
+          },
+          {
+            "selected": false,
+            "text": "MS:Montserrat",
+            "value": "MS:Montserrat"
+          },
+          {
+            "selected": false,
+            "text": "MT:Malta",
+            "value": "MT:Malta"
+          },
+          {
+            "selected": false,
+            "text": "MU:Mauritius",
+            "value": "MU:Mauritius"
+          },
+          {
+            "selected": false,
+            "text": "MV:Maldives",
+            "value": "MV:Maldives"
+          },
+          {
+            "selected": false,
+            "text": "MW:Malawi",
+            "value": "MW:Malawi"
+          },
+          {
+            "selected": false,
+            "text": "MX:Mexico",
+            "value": "MX:Mexico"
+          },
+          {
+            "selected": false,
+            "text": "MY:Malaysia",
+            "value": "MY:Malaysia"
+          },
+          {
+            "selected": false,
+            "text": "MZ:Mozambique",
+            "value": "MZ:Mozambique"
+          },
+          {
+            "selected": false,
+            "text": "NA:Namibia",
+            "value": "NA:Namibia"
+          },
+          {
+            "selected": false,
+            "text": "NC:New Caledonia",
+            "value": "NC:New Caledonia"
+          },
+          {
+            "selected": false,
+            "text": "NE:Niger",
+            "value": "NE:Niger"
+          },
+          {
+            "selected": false,
+            "text": "NF:Norfolk Island",
+            "value": "NF:Norfolk Island"
+          },
+          {
+            "selected": false,
+            "text": "NG:Nigeria",
+            "value": "NG:Nigeria"
+          },
+          {
+            "selected": false,
+            "text": "NI:Nicaragua",
+            "value": "NI:Nicaragua"
+          },
+          {
+            "selected": false,
+            "text": "NL:Netherlands",
+            "value": "NL:Netherlands"
+          },
+          {
+            "selected": false,
+            "text": "NO:Norway",
+            "value": "NO:Norway"
+          },
+          {
+            "selected": false,
+            "text": "NP:Nepal",
+            "value": "NP:Nepal"
+          },
+          {
+            "selected": false,
+            "text": "NR:Nauru",
+            "value": "NR:Nauru"
+          },
+          {
+            "selected": false,
+            "text": "NU:Niue",
+            "value": "NU:Niue"
+          },
+          {
+            "selected": false,
+            "text": "NZ:New Zealand",
+            "value": "NZ:New Zealand"
+          },
+          {
+            "selected": false,
+            "text": "OM:Oman",
+            "value": "OM:Oman"
+          },
+          {
+            "selected": false,
+            "text": "PA:Panama",
+            "value": "PA:Panama"
+          },
+          {
+            "selected": false,
+            "text": "PE:Peru",
+            "value": "PE:Peru"
+          },
+          {
+            "selected": false,
+            "text": "PF:French Polynesia",
+            "value": "PF:French Polynesia"
+          },
+          {
+            "selected": false,
+            "text": "PG:Papua New Guinea",
+            "value": "PG:Papua New Guinea"
+          },
+          {
+            "selected": false,
+            "text": "PH:Philippines",
+            "value": "PH:Philippines"
+          },
+          {
+            "selected": false,
+            "text": "PK:Pakistan",
+            "value": "PK:Pakistan"
+          },
+          {
+            "selected": false,
+            "text": "PL:Poland",
+            "value": "PL:Poland"
+          },
+          {
+            "selected": false,
+            "text": "PM:Saint Pierre and Miquelon",
+            "value": "PM:Saint Pierre and Miquelon"
+          },
+          {
+            "selected": false,
+            "text": "PN:Pitcairn",
+            "value": "PN:Pitcairn"
+          },
+          {
+            "selected": false,
+            "text": "PR:Puerto Rico",
+            "value": "PR:Puerto Rico"
+          },
+          {
+            "selected": false,
+            "text": "PS:Palestine",
+            "value": "PS:Palestine"
+          },
+          {
+            "selected": false,
+            "text": "PT:Portugal",
+            "value": "PT:Portugal"
+          },
+          {
+            "selected": false,
+            "text": "PW:Palau",
+            "value": "PW:Palau"
+          },
+          {
+            "selected": false,
+            "text": "PY:Paraguay",
+            "value": "PY:Paraguay"
+          },
+          {
+            "selected": false,
+            "text": "QA:Qatar",
+            "value": "QA:Qatar"
+          },
+          {
+            "selected": false,
+            "text": "RE:Réunion",
+            "value": "RE:Réunion"
+          },
+          {
+            "selected": false,
+            "text": "RO:Romania",
+            "value": "RO:Romania"
+          },
+          {
+            "selected": false,
+            "text": "RS:Serbia",
+            "value": "RS:Serbia"
+          },
+          {
+            "selected": false,
+            "text": "RU:Russia",
+            "value": "RU:Russia"
+          },
+          {
+            "selected": false,
+            "text": "RW:Rwanda",
+            "value": "RW:Rwanda"
+          },
+          {
+            "selected": false,
+            "text": "SA:Saudi Arabia",
+            "value": "SA:Saudi Arabia"
+          },
+          {
+            "selected": false,
+            "text": "SB:Solomon Islands",
+            "value": "SB:Solomon Islands"
+          },
+          {
+            "selected": false,
+            "text": "SC:Seychelles",
+            "value": "SC:Seychelles"
+          },
+          {
+            "selected": false,
+            "text": "SD:Sudan",
+            "value": "SD:Sudan"
+          },
+          {
+            "selected": false,
+            "text": "SE:Sweden",
+            "value": "SE:Sweden"
+          },
+          {
+            "selected": false,
+            "text": "SG:Singapore",
+            "value": "SG:Singapore"
+          },
+          {
+            "selected": false,
+            "text": "SH:Saint Helena",
+            "value": "SH:Saint Helena"
+          },
+          {
+            "selected": false,
+            "text": "SI:Slovenia",
+            "value": "SI:Slovenia"
+          },
+          {
+            "selected": false,
+            "text": "SJ:Svalbard and Jan Mayen",
+            "value": "SJ:Svalbard and Jan Mayen"
+          },
+          {
+            "selected": false,
+            "text": "SK:Slovakia",
+            "value": "SK:Slovakia"
+          },
+          {
+            "selected": false,
+            "text": "SL:Sierra Leone",
+            "value": "SL:Sierra Leone"
+          },
+          {
+            "selected": false,
+            "text": "SM:San Marino",
+            "value": "SM:San Marino"
+          },
+          {
+            "selected": false,
+            "text": "SN:Senegal",
+            "value": "SN:Senegal"
+          },
+          {
+            "selected": false,
+            "text": "SO:Somalia",
+            "value": "SO:Somalia"
+          },
+          {
+            "selected": false,
+            "text": "SR:Suriname",
+            "value": "SR:Suriname"
+          },
+          {
+            "selected": false,
+            "text": "SS:South Sudan",
+            "value": "SS:South Sudan"
+          },
+          {
+            "selected": false,
+            "text": "ST:Sao Tome and Principe",
+            "value": "ST:Sao Tome and Principe"
+          },
+          {
+            "selected": false,
+            "text": "SV:El Salvador",
+            "value": "SV:El Salvador"
+          },
+          {
+            "selected": false,
+            "text": "SX:Sint Maarten",
+            "value": "SX:Sint Maarten"
+          },
+          {
+            "selected": false,
+            "text": "SY:Syrian Arab Republic",
+            "value": "SY:Syrian Arab Republic"
+          },
+          {
+            "selected": false,
+            "text": "SZ:Eswatini",
+            "value": "SZ:Eswatini"
+          },
+          {
+            "selected": false,
+            "text": "TC:Turks and Caicos Islands",
+            "value": "TC:Turks and Caicos Islands"
+          },
+          {
+            "selected": false,
+            "text": "TD:Chad",
+            "value": "TD:Chad"
+          },
+          {
+            "selected": false,
+            "text": "TF:French Southern Territories",
+            "value": "TF:French Southern Territories"
+          },
+          {
+            "selected": false,
+            "text": "TG:Togo",
+            "value": "TG:Togo"
+          },
+          {
+            "selected": false,
+            "text": "TH:Thailand",
+            "value": "TH:Thailand"
+          },
+          {
+            "selected": false,
+            "text": "TJ:Tajikistan",
+            "value": "TJ:Tajikistan"
+          },
+          {
+            "selected": false,
+            "text": "TK:Tokelau",
+            "value": "TK:Tokelau"
+          },
+          {
+            "selected": false,
+            "text": "TL:Timor-Leste",
+            "value": "TL:Timor-Leste"
+          },
+          {
+            "selected": false,
+            "text": "TM:Turkmenistan",
+            "value": "TM:Turkmenistan"
+          },
+          {
+            "selected": false,
+            "text": "TN:Tunisia",
+            "value": "TN:Tunisia"
+          },
+          {
+            "selected": false,
+            "text": "TO:Tonga",
+            "value": "TO:Tonga"
+          },
+          {
+            "selected": false,
+            "text": "TR:Turkey",
+            "value": "TR:Turkey"
+          },
+          {
+            "selected": false,
+            "text": "TT:Trinidad and Tobago",
+            "value": "TT:Trinidad and Tobago"
+          },
+          {
+            "selected": false,
+            "text": "TV:Tuvalu",
+            "value": "TV:Tuvalu"
+          },
+          {
+            "selected": false,
+            "text": "TW:Taiwan",
+            "value": "TW:Taiwan"
+          },
+          {
+            "selected": false,
+            "text": "TZ:Tanzania",
+            "value": "TZ:Tanzania"
+          },
+          {
+            "selected": false,
+            "text": "UA:Ukraine",
+            "value": "UA:Ukraine"
+          },
+          {
+            "selected": false,
+            "text": "UG:Uganda",
+            "value": "UG:Uganda"
+          },
+          {
+            "selected": false,
+            "text": "UM:United States Minor Outlying Islands",
+            "value": "UM:United States Minor Outlying Islands"
+          },
+          {
+            "selected": true,
+            "text": "US:United States",
+            "value": "US:United States"
+          },
+          {
+            "selected": false,
+            "text": "UY:Uruguay",
+            "value": "UY:Uruguay"
+          },
+          {
+            "selected": false,
+            "text": "UZ:Uzbekistan",
+            "value": "UZ:Uzbekistan"
+          },
+          {
+            "selected": false,
+            "text": "VA:Holy See",
+            "value": "VA:Holy See"
+          },
+          {
+            "selected": false,
+            "text": "VC:Saint Vincent and the Grenadines",
+            "value": "VC:Saint Vincent and the Grenadines"
+          },
+          {
+            "selected": false,
+            "text": "VE:Venezuela",
+            "value": "VE:Venezuela"
+          },
+          {
+            "selected": false,
+            "text": "VG:Virgin Islands",
+            "value": "VG:Virgin Islands"
+          },
+          {
+            "selected": false,
+            "text": "VI:Virgin Islands",
+            "value": "VI:Virgin Islands"
+          },
+          {
+            "selected": false,
+            "text": "VN:Viet Nam",
+            "value": "VN:Viet Nam"
+          },
+          {
+            "selected": false,
+            "text": "VU:Vanuatu",
+            "value": "VU:Vanuatu"
+          },
+          {
+            "selected": false,
+            "text": "WF:Wallis and Futuna",
+            "value": "WF:Wallis and Futuna"
+          },
+          {
+            "selected": false,
+            "text": "WS:Samoa",
+            "value": "WS:Samoa"
+          },
+          {
+            "selected": false,
+            "text": "YE:Yemen",
+            "value": "YE:Yemen"
+          },
+          {
+            "selected": false,
+            "text": "YT:Mayotte",
+            "value": "YT:Mayotte"
+          },
+          {
+            "selected": false,
+            "text": "ZA:South Africa",
+            "value": "ZA:South Africa"
+          },
+          {
+            "selected": false,
+            "text": "ZM:Zambia",
+            "value": "ZM:Zambia"
+          },
+          {
+            "selected": false,
+            "text": "ZW:Zimbabwe",
+            "value": "ZW:Zimbabwe"
+          }
+        ],
+        "query": "AD:Andorra, AE:United Arab Emirates, AF:Afghanistan, AG:Antigua and Barbuda, AI:Anguilla, AL:Albania, AM:Armenia, AO:Angola, AQ:Antarctica, AR:Argentina, AS:American Samoa, AT:Austria, AU:Australia, AW:Aruba, AX:Åland Islands, AZ:Azerbaijan, BA:Bosnia and Herzegovina, BB:Barbados, BD:Bangladesh, BE:Belgium, BF:Burkina Faso, BG:Bulgaria, BH:Bahrain, BI:Burundi, BJ:Benin, BL:Saint Barthélemy, BM:Bermuda, BN:Brunei Darussalam, BO:Bolivia, BQ:Bonaire, BR:Brazil, BS:Bahamas, BT:Bhutan, BV:Bouvet Island, BW:Botswana, BY:Belarus, BZ:Belize, CA:Canada, CC:Cocos (Keeling) Islands, CD:Congo, CF:Central African Republic, CG:Congo, CH:Switzerland, CI:Côte d'Ivoire, CK:Cook Islands, CL:Chile, CM:Cameroon, CN:China, CO:Colombia, CR:Costa Rica, CU:Cuba, CV:Cabo Verde, CW:Curaçao, CX:Christmas Island, CY:Cyprus, CZ:Czechia, DE:Germany, DJ:Djibouti, DK:Denmark, DM:Dominica, DO:Dominican Republic, DZ:Algeria, EC:Ecuador, EE:Estonia, EG:Egypt, EH:Western Sahara, ER:Eritrea, ES:Spain, ET:Ethiopia, FI:Finland, FJ:Fiji, FK:Falkland Islands, FM:Micronesia, FO:Faroe Islands, FR:France, GA:Gabon, GB:United Kingdom, GD:Grenada, GE:Georgia, GF:French Guiana, GG:Guernsey, GH:Ghana, GI:Gibraltar, GL:Greenland, GM:Gambia, GN:Guinea, GP:Guadeloupe, GQ:Equatorial Guinea, GR:Greece, GS:South Georgia, GT:Guatemala, GU:Guam, GW:Guinea-Bissau, GY:Guyana, HK:Hong Kong, HM:Heard Island, HN:Honduras, HR:Croatia, HT:Haiti, HU:Hungary, ID:Indonesia, IE:Ireland, IL:Israel, IM:Isle of Man, IN:India, IO:British Indian Ocean Territory, IQ:Iraq, IR:Iran, IS:Iceland, IT:Italy, JE:Jersey, JM:Jamaica, JO:Jordan, JP:Japan, KE:Kenya, KG:Kyrgyzstan, KH:Cambodia, KI:Kiribati, KM:Comoros, KN:Saint Kitts and Nevis, KP:North Korea, KR:South Korea, KW:Kuwait, KY:Cayman Islands, KZ:Kazakhstan, LA:Lao People's Democratic Republic, LB:Lebanon, LC:Saint Lucia, LI:Liechtenstein, LK:Sri Lanka, LR:Liberia, LS:Lesotho, LT:Lithuania, LU:Luxembourg, LV:Latvia, LY:Libya, MA:Morocco, MC:Monaco, MD:Moldova, ME:Montenegro, MF:Saint Martin, MG:Madagascar, MH:Marshall Islands, MK:North Macedonia, ML:Mali, MM:Myanmar, MN:Mongolia, MO:Macao, MP:Northern Mariana Islands, MQ:Martinique, MR:Mauritania, MS:Montserrat, MT:Malta, MU:Mauritius, MV:Maldives, MW:Malawi, MX:Mexico, MY:Malaysia, MZ:Mozambique, NA:Namibia, NC:New Caledonia, NE:Niger, NF:Norfolk Island, NG:Nigeria, NI:Nicaragua, NL:Netherlands, NO:Norway, NP:Nepal, NR:Nauru, NU:Niue, NZ:New Zealand, OM:Oman, PA:Panama, PE:Peru, PF:French Polynesia, PG:Papua New Guinea, PH:Philippines, PK:Pakistan, PL:Poland, PM:Saint Pierre and Miquelon, PN:Pitcairn, PR:Puerto Rico, PS:Palestine, PT:Portugal, PW:Palau, PY:Paraguay, QA:Qatar, RE:Réunion, RO:Romania, RS:Serbia, RU:Russia, RW:Rwanda, SA:Saudi Arabia, SB:Solomon Islands, SC:Seychelles, SD:Sudan, SE:Sweden, SG:Singapore, SH:Saint Helena, SI:Slovenia, SJ:Svalbard and Jan Mayen, SK:Slovakia, SL:Sierra Leone, SM:San Marino, SN:Senegal, SO:Somalia, SR:Suriname, SS:South Sudan, ST:Sao Tome and Principe, SV:El Salvador, SX:Sint Maarten, SY:Syrian Arab Republic, SZ:Eswatini, TC:Turks and Caicos Islands, TD:Chad, TF:French Southern Territories, TG:Togo, TH:Thailand, TJ:Tajikistan, TK:Tokelau, TL:Timor-Leste, TM:Turkmenistan, TN:Tunisia, TO:Tonga, TR:Turkey, TT:Trinidad and Tobago, TV:Tuvalu, TW:Taiwan, TZ:Tanzania, UA:Ukraine, UG:Uganda, UM:United States Minor Outlying Islands, US:United States, UY:Uruguay, UZ:Uzbekistan, VA:Holy See, VC:Saint Vincent and the Grenadines, VE:Venezuela, VG:Virgin Islands, VI:Virgin Islands, VN:Viet Nam, VU:Vanuatu, WF:Wallis and Futuna, WS:Samoa, YE:Yemen, YT:Mayotte, ZA:South Africa, ZM:Zambia, ZW:Zimbabwe",
+        "type": "custom"
       }
     ]
   },
@@ -4261,5 +5739,5 @@
   "timezone": "browser",
   "title": "Netflow Clickhouse",
   "uid": "dejyks7mu87wga",
-  "version": 16
+  "version": 18
 }
