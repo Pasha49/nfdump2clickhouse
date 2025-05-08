@@ -124,6 +124,18 @@
                 "value": 119
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "size_bytes"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
           }
         ]
       },
@@ -139,7 +151,7 @@
         "footer": {
           "countRows": false,
           "enablePagination": false,
-          "fields": "",
+          "fields": [],
           "reducer": [
             "sum"
           ],
@@ -211,8 +223,9 @@
           "id": "organize",
           "options": {
             "excludeByName": {
-              "parts": true,
-              "size_bytes": true
+              "parts": false,
+              "size_bytes": false,
+              "size_readable": true
             },
             "includeByName": {},
             "indexByName": {
@@ -226,7 +239,7 @@
               "partition": "Data = partition name",
               "parts": "Parts",
               "rows": "Flows",
-              "size_bytes": "",
+              "size_bytes": "Disk size",
               "size_readable": "Disk size"
             }
           }
@@ -443,6 +456,357 @@
           "fieldConfig": {
             "defaults": {
               "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto",
+                  "wrapText": false
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "#73BF69"
+                  }
+                ]
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Flows"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "locale"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 131
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "age_seconds"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": true
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Data = partition name"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 103
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Disk size"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 119
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "size_bytes"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "uncompressed_size_bytes"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Parts"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 67
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "min_merge_level"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 107
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "max_merge_level"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 111
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "last_modified"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 185
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "avg_row_size_bytes"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 104
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "avg_part_size_readable"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 124
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "total_rows"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "total_rows"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "locale"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Ratio compress"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 139
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Uncompressed size"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 168
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 11,
+            "w": 24,
+            "x": 0,
+            "y": 10
+          },
+          "id": 25,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "enablePagination": true,
+              "fields": [],
+              "reducer": [
+                "sum"
+              ],
+              "show": true
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "aggregates": [],
+                "columns": [
+                  {
+                    "alias": "pr",
+                    "custom": false,
+                    "name": "pr",
+                    "type": "UInt8"
+                  }
+                ],
+                "database": "nfdump",
+                "filters": [],
+                "groupBy": [],
+                "limit": 1000,
+                "meta": {},
+                "mode": "list",
+                "orderBy": [],
+                "queryType": "table",
+                "table": "flows"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "aggregates": [],
+                  "columns": [
+                    {
+                      "alias": "pr",
+                      "custom": false,
+                      "name": "pr",
+                      "type": "UInt8"
+                    }
+                  ],
+                  "database": "nfdump",
+                  "filters": [],
+                  "groupBy": [],
+                  "limit": 1000,
+                  "meta": {},
+                  "mode": "list",
+                  "orderBy": [],
+                  "queryType": "table",
+                  "table": "flows"
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    partition,\n    count() AS parts,\n    sum(rows) AS total_rows,\n    sum(bytes_on_disk) AS size_bytes,\n    formatReadableSize(size_bytes) AS size_readable,\n    sum(data_uncompressed_bytes) AS uncompressed_size_bytes,\n    formatReadableSize(uncompressed_size_bytes) AS uncompressed_size_readable,\n    if(size_bytes > 0, round(uncompressed_size_bytes / size_bytes, 2), 0) AS compression_ratio,\n    formatReadableSize( if(parts > 0, size_bytes / parts, 0) ) AS avg_part_size_readable,\n    round(if(total_rows > 0, size_bytes / total_rows, 0), 2) AS avg_row_size_bytes,\n    max(modification_time) AS last_modified,\n    dateDiff('second', last_modified, now()) AS age_seconds,\n    min(level) AS min_merge_level,\n    max(level) AS max_merge_level\nFROM system.parts\nWHERE\n    (database = '${database}')    \n    AND (`table` = '${table}')    \n    AND active                    \nGROUP BY\n    partition                     \nORDER BY\n    partition ASC;",
+              "refId": "A"
+            }
+          ],
+          "title": "Date, flows, size v2",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "parts": false,
+                  "size_bytes": false,
+                  "size_readable": true,
+                  "uncompressed_size_readable": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "age_seconds": 9,
+                  "avg_part_size_readable": 10,
+                  "avg_row_size_bytes": 7,
+                  "compression_ratio": 6,
+                  "last_modified": 8,
+                  "max_merge_level": 13,
+                  "min_merge_level": 12,
+                  "partition": 0,
+                  "parts": 11,
+                  "size_bytes": 2,
+                  "size_readable": 4,
+                  "total_rows": 1,
+                  "uncompressed_size_bytes": 3,
+                  "uncompressed_size_readable": 5
+                },
+                "renameByName": {
+                  "avg_row_size_bytes": "",
+                  "compression_ratio": "Ratio compress",
+                  "partition": "Data = partition name",
+                  "parts": "Parts",
+                  "rows": "Flows",
+                  "size_bytes": "Disk size",
+                  "size_readable": "Disk size",
+                  "uncompressed_size_bytes": "Uncompressed size",
+                  "uncompressed_size_readable": ""
+                }
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
                 "mode": "palette-classic"
               },
               "custom": {
@@ -498,7 +862,7 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 10
+            "y": 122
           },
           "id": 21,
           "options": {
@@ -605,9 +969,9 @@
             "h": 11,
             "w": 12,
             "x": 12,
-            "y": 10
+            "y": 122
           },
-          "id": 24,
+          "id": 26,
           "options": {
             "cellHeight": "sm",
             "footer": {
@@ -675,11 +1039,11 @@
               },
               "pluginVersion": "4.8.2",
               "queryType": "table",
-              "rawSql": "SELECT\n    report_date,\n    if(\n        report_date = today(),\n        dateDiff('minute', toStartOfDay(today()), now()) + 1,\n        1440\n    ) AS expected_minutes,\n    existing_minutes,\n    (expected_minutes - existing_minutes) AS missing_minutes_count\nFROM (\n    SELECT\n        toDate(ts) AS report_date,\n        count(DISTINCT toStartOfMinute(ts)) AS existing_minutes\n    FROM\n        ${database}.${table}\n    WHERE\n        ts >= today() - INTERVAL 6 DAY\n        AND ts < now()\n    GROUP BY\n        report_date\n) AS daily_counts\nORDER BY\n    report_date ASC;",
+              "rawSql": "WITH\n    ranked_partitions AS (\n        SELECT\n            partition,\n            row_number() OVER (ORDER BY partition ASC) as rank_asc,\n            row_number() OVER (ORDER BY partition DESC) as rank_desc\n        FROM system.parts\n        WHERE\n            (database = '${database}')\n            AND (`table` = '${table}')\n            AND active\n        GROUP BY partition\n    ),\n    selected_partition_dates AS (\n        SELECT\n            toDate(parseDateTimeBestEffort(partition)) AS report_date_filter\n        FROM ranked_partitions\n        WHERE rank_asc <= 3 OR rank_desc <= 3\n    )\nSELECT\n    report_date,\n    if(\n        report_date = today(),\n        dateDiff('minute', toStartOfDay(today()), now()) + 1,\n        1440\n    ) AS expected_minutes,\n    existing_minutes,\n    (expected_minutes - existing_minutes) AS missing_minutes_count\nFROM (\n    SELECT\n        toDate(ts) AS report_date,\n        count(DISTINCT toUnixTimestamp(toStartOfMinute(ts))) AS existing_minutes\n    FROM\n        ${database}.${table} \n    WHERE\n        toDate(ts) IN (SELECT report_date_filter FROM selected_partition_dates)\n        AND ts < now()\n    GROUP BY\n        report_date\n) AS daily_counts\nORDER BY\n    report_date ASC;",
               "refId": "A"
             }
           ],
-          "title": "Minutes per date (7 days)",
+          "title": "Minutes per date (first 3, last 3 days)",
           "transformations": [
             {
               "id": "organize",
@@ -715,12 +1079,201 @@
       "type": "row"
     },
     {
-      "collapsed": true,
+      "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 10
+      },
+      "id": 36,
+      "panels": [],
+      "title": "Bubble Chart",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "PDEE91DDB90597936"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 21,
+        "w": 12,
+        "x": 0,
+        "y": 11
+      },
+      "id": 34,
+      "options": {
+        "colorSchemeParams": {
+          "colorScheme": "Group",
+          "gradientColors": [
+            "#73bf69",
+            "#FF9830"
+          ],
+          "gradientThresholds": "0,100000000000",
+          "groupDepthColors": [
+            "#FFF899",
+            "#F2495C"
+          ],
+          "thresholdColors": [
+            "#73bf69",
+            "#FAD22A",
+            "#f2495c"
+          ],
+          "thresholds": "20,50"
+        },
+        "decimals": "2",
+        "displayLabels": [
+          "name"
+        ],
+        "groupBy": "Label",
+        "groupLabels": [
+          "country_code",
+          "asn_organization"
+        ],
+        "groupSeparator": ",",
+        "stat": "current",
+        "unit": "none"
+      },
+      "pluginVersion": "2.0.1",
+      "targets": [
+        {
+          "editorType": "sql",
+          "format": 1,
+          "meta": {
+            "builderOptions": {
+              "columns": [],
+              "database": "",
+              "limit": 1000,
+              "mode": "list",
+              "queryType": "table",
+              "table": ""
+            }
+          },
+          "pluginVersion": "4.8.2",
+          "queryType": "table",
+          "rawSql": "WITH\n    top_asns AS (\n        SELECT\n            dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_org_for_ranking,\n            sum(ibyt) AS total_asn_bytes\n        FROM ${database}.${table} \n        WHERE\n            $__timeFilter(ts)\n            AND NOT (\n                isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n                isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n                isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n            )\n            AND asn_org_for_ranking NOT LIKE 'Unknown%'\n        GROUP BY\n            asn_org_for_ranking\n        ORDER BY\n            total_asn_bytes DESC\n        LIMIT 30\n    )\nSELECT\n    dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_organization,\n    dictGetStringOrDefault('geoip_country', 'country_code', tuple(sa), '??') AS country_code,\n    sum(ibyt) AS traffic_bytes\nFROM ${database}.${table} \nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\n    AND asn_organization IN (SELECT asn_org_for_ranking FROM top_asns)\n    AND country_code != '??'\nGROUP BY\n    asn_organization,\n    country_code\nHAVING\n    traffic_bytes > 0 \nORDER BY\n    asn_organization ASC,\n    traffic_bytes DESC;",
+          "refId": "A"
+        }
+      ],
+      "title": "Country to ASN",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "asn_organization",
+              "country_code",
+              "traffic_bytes"
+            ],
+            "keepFields": true,
+            "naming": {
+              "asLabels": true
+            }
+          }
+        }
+      ],
+      "type": "digrich-bubblechart-panel"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "PDEE91DDB90597936"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 21,
+        "w": 12,
+        "x": 12,
+        "y": 11
+      },
+      "id": 35,
+      "options": {
+        "colorSchemeParams": {
+          "colorScheme": "Group",
+          "gradientColors": [
+            "#73bf69",
+            "#FF9830"
+          ],
+          "gradientThresholds": "0,100000000000",
+          "groupDepthColors": [
+            "#C8F2C2",
+            "#B877D9"
+          ],
+          "thresholdColors": [
+            "#73bf69",
+            "#FAD22A",
+            "#f2495c"
+          ],
+          "thresholds": "20,50"
+        },
+        "decimals": "2",
+        "displayLabels": [
+          "name"
+        ],
+        "groupBy": "Label",
+        "groupLabels": [
+          "asn_organization",
+          "country_code"
+        ],
+        "groupSeparator": ",",
+        "stat": "current",
+        "unit": "none"
+      },
+      "pluginVersion": "2.0.1",
+      "targets": [
+        {
+          "editorType": "sql",
+          "format": 1,
+          "meta": {
+            "builderOptions": {
+              "columns": [],
+              "database": "",
+              "limit": 1000,
+              "mode": "list",
+              "queryType": "table",
+              "table": ""
+            }
+          },
+          "pluginVersion": "4.8.2",
+          "queryType": "table",
+          "rawSql": "WITH\n    top_asns AS (\n        SELECT\n            dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_org_for_ranking,\n            sum(ibyt) AS total_asn_bytes\n        FROM ${database}.${table} \n        WHERE\n            $__timeFilter(ts)\n            AND NOT (\n                isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n                isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n                isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n            )\n            AND asn_org_for_ranking NOT LIKE 'Unknown%'\n        GROUP BY\n            asn_org_for_ranking\n        ORDER BY\n            total_asn_bytes DESC\n        LIMIT 30\n    )\nSELECT\n    dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(sa), 'Unknown/Private Source') AS asn_organization,\n    dictGetStringOrDefault('geoip_country', 'country_code', tuple(sa), '??') AS country_code,\n    sum(ibyt) AS traffic_bytes\nFROM ${database}.${table} \nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\n    AND asn_organization IN (SELECT asn_org_for_ranking FROM top_asns)\n    AND country_code != '??'\nGROUP BY\n    asn_organization,\n    country_code\nHAVING\n    traffic_bytes > 0 \nORDER BY\n    asn_organization ASC,\n    traffic_bytes DESC;",
+          "refId": "A"
+        }
+      ],
+      "title": "ASN to Country",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "asn_organization",
+              "country_code",
+              "traffic_bytes"
+            ],
+            "keepFields": true,
+            "naming": {
+              "asLabels": true
+            }
+          }
+        }
+      ],
+      "type": "digrich-bubblechart-panel"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 32
       },
       "id": 20,
       "panels": [
@@ -773,7 +1326,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 38
+            "y": 31
           },
           "id": 19,
           "interval": "5m",
@@ -828,7 +1381,7 @@
               "refId": "A"
             }
           ],
-          "title": "ASN time top 30",
+          "title": "ASN time top 30 (download)",
           "transformations": [
             {
               "id": "organize",
@@ -838,7 +1391,7 @@
           "type": "barchart"
         }
       ],
-      "title": "ASN Charts",
+      "title": "ASN Download Charts",
       "type": "row"
     },
     {
@@ -847,7 +1400,286 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 11
+        "y": 33
+      },
+      "id": 29,
+      "panels": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "fillOpacity": 62,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "lineWidth": 2,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": [
+              {
+                "__systemRef": "hideSeriesFrom",
+                "matcher": {
+                  "id": "byNames",
+                  "options": {
+                    "mode": "exclude",
+                    "names": [
+                      "ASN_b PE Gritcun Oleksandr Viktorovich"
+                    ],
+                    "prefix": "All except:",
+                    "readOnly": true
+                  }
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": true
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 17,
+            "w": 24,
+            "x": 0,
+            "y": 287
+          },
+          "id": 28,
+          "interval": "5m",
+          "options": {
+            "barRadius": 0,
+            "barWidth": 0.97,
+            "colorByField": "pr",
+            "fullHighlight": false,
+            "groupWidth": 0.7,
+            "legend": {
+              "calcs": [
+                "last",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "right",
+              "showLegend": true,
+              "sortBy": "Last",
+              "sortDesc": true,
+              "width": 400
+            },
+            "orientation": "auto",
+            "showValue": "auto",
+            "stacking": "normal",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            },
+            "xField": "time",
+            "xTickLabelRotation": 0,
+            "xTickLabelSpacing": 100
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 0,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "timeseries",
+              "rawSql": "WITH\n    top_asns AS (\n        SELECT\n            dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(da), 'Unknown/Private Source') AS asn_org_for_ranking,\n            sum(ibyt) AS total_asn_bytes \n        FROM ${database}.${table}\n        WHERE\n            $__timeFilter(ts)\n            AND NOT (\n                isIPAddressInRange(IPv4NumToString(da), '10.0.0.0/8') OR\n                isIPAddressInRange(IPv4NumToString(da), '172.16.0.0/12') OR\n                isIPAddressInRange(IPv4NumToString(da), '192.168.0.0/16')\n            )\n            AND asn_org_for_ranking NOT LIKE 'Unknown%'\n        GROUP BY\n            asn_org_for_ranking\n        ORDER BY\n            total_asn_bytes DESC\n        LIMIT 30\n    )\nSELECT\n    $__timeInterval(ts)AS time,\n    dictGetStringOrDefault('asn_data', 'autonomous_system_organization', tuple(da), 'Unknown/Private Source') AS source_organization,\n    sum(ibyt) AS ASN_b      \nFROM ${database}.${table}\nWHERE\n    $__timeFilter(ts)\n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(da), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(da), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(da), '192.168.0.0/16')\n    )\n    AND source_organization IN (SELECT asn_org_for_ranking FROM top_asns)\nGROUP BY\n    time,\n    source_organization\nORDER BY\n    time ASC,\n    source_organization ASC;",
+              "refId": "A"
+            }
+          ],
+          "title": "ASN time top 30 (upload)",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {}
+            }
+          ],
+          "type": "barchart"
+        }
+      ],
+      "title": "ASN Upload Charts",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 34
+      },
+      "id": 31,
+      "panels": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "left",
+                "fillOpacity": 62,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "lineWidth": 2,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 17,
+            "w": 24,
+            "x": 0,
+            "y": 237
+          },
+          "id": 30,
+          "interval": "5m",
+          "options": {
+            "barRadius": 0,
+            "barWidth": 0.97,
+            "colorByField": "pr",
+            "fullHighlight": false,
+            "groupWidth": 0.7,
+            "legend": {
+              "calcs": [
+                "last",
+                "max"
+              ],
+              "displayMode": "table",
+              "placement": "right",
+              "showLegend": true,
+              "sortBy": "Last",
+              "sortDesc": true,
+              "width": 400
+            },
+            "orientation": "auto",
+            "showValue": "auto",
+            "stacking": "normal",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            },
+            "xField": "time",
+            "xTickLabelRotation": 0,
+            "xTickLabelSpacing": 100
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 0,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "timeseries",
+              "rawSql": "WITH top_countries AS (\n  SELECT \n    dictGetStringOrDefault(\n      'geoip_country', \n      'country_code', \n      tuple(sa), \n      '??'\n    ) AS country_code_for_ranking, \n    sum(ibyt) AS total_country_bytes \n  FROM \n    ${database}.${table} \n  WHERE \n    $__timeFilter(ts) \n    AND NOT (\n      isIPAddressInRange(\n        IPv4NumToString(sa), \n        '10.0.0.0/8'\n      ) \n      OR isIPAddressInRange(\n        IPv4NumToString(sa), \n        '172.16.0.0/12'\n      ) \n      OR isIPAddressInRange(\n        IPv4NumToString(sa), \n        '192.168.0.0/16'\n      )\n    ) \n    AND country_code_for_ranking != '??' \n  GROUP BY \n    country_code_for_ranking \n  ORDER BY \n    total_country_bytes DESC \n  LIMIT \n    30\n) \nSELECT \n  $__timeInterval(ts) AS time, \n  dictGetStringOrDefault(\n    'geoip_country', \n    'country_code', \n    tuple(sa), \n    '??'\n  ) AS source_country, \n  sum(ibyt) AS country_traffic_bytes \nFROM \n  ${database}.${table} \nWHERE \n  $__timeFilter(ts) \n  AND NOT (\n    isIPAddressInRange(\n      IPv4NumToString(sa), \n      '10.0.0.0/8'\n    ) \n    OR isIPAddressInRange(\n      IPv4NumToString(sa), \n      '172.16.0.0/12'\n    ) \n    OR isIPAddressInRange(\n      IPv4NumToString(sa), \n      '192.168.0.0/16'\n    )\n  ) \n  AND source_country IN (\n    SELECT \n      country_code_for_ranking \n    FROM \n      top_countries\n  ) \n  AND source_country != '??' \nGROUP BY \n  time, \n  source_country \nORDER BY \n  time ASC, \n  source_country ASC;\n",
+              "refId": "A"
+            }
+          ],
+          "title": "GEOIP time top 30 (download)",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {}
+            }
+          ],
+          "type": "barchart"
+        }
+      ],
+      "title": "GEOIP charts",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 35
       },
       "id": 14,
       "panels": [
@@ -979,7 +1811,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 39
+            "y": 432
           },
           "id": 6,
           "interval": "3m",
@@ -1114,7 +1946,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 39
+            "y": 432
           },
           "id": 2,
           "interval": "5m",
@@ -1284,7 +2116,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 101
+            "y": 477
           },
           "id": 5,
           "interval": "5m",
@@ -1408,7 +2240,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 101
+            "y": 477
           },
           "id": 8,
           "interval": "1m",
@@ -1531,7 +2363,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 110
+            "y": 486
           },
           "id": 18,
           "interval": "1m",
@@ -1582,7 +2414,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 12
+        "y": 36
       },
       "id": 13,
       "panels": [
@@ -1654,7 +2486,7 @@
             "h": 17,
             "w": 12,
             "x": 0,
-            "y": 40
+            "y": 549
           },
           "id": 10,
           "options": {
@@ -1772,7 +2604,7 @@
             "h": 17,
             "w": 12,
             "x": 12,
-            "y": 40
+            "y": 549
           },
           "id": 11,
           "options": {
@@ -1832,7 +2664,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 13
+        "y": 37
       },
       "id": 16,
       "panels": [
@@ -1876,7 +2708,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 41
+            "y": 434
           },
           "id": 3,
           "options": {
@@ -2020,7 +2852,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 41
+            "y": 434
           },
           "id": 4,
           "options": {
@@ -2166,7 +2998,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 50
+            "y": 443
           },
           "id": 7,
           "interval": "1m",
@@ -2312,7 +3144,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 50
+            "y": 443
           },
           "id": 9,
           "interval": "1m",
@@ -2535,7 +3367,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 59
+            "y": 452
           },
           "id": 12,
           "interval": "1m",
@@ -2762,7 +3594,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 59
+            "y": 452
           },
           "id": 17,
           "interval": "1m",
@@ -2905,7 +3737,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 68
+            "y": 461
           },
           "id": 23,
           "interval": "1m",
@@ -3014,6 +3846,353 @@
       ],
       "title": "Anomalous flows",
       "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 38
+      },
+      "id": 33,
+      "panels": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "continuous-reds"
+              },
+              "custom": {
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 16,
+            "w": 16,
+            "x": 0,
+            "y": 61
+          },
+          "id": 32,
+          "options": {
+            "basemap": {
+              "config": {
+                "server": "streets",
+                "showLabels": true,
+                "theme": "auto"
+              },
+              "name": "Layer 0",
+              "opacity": 0.8,
+              "tooltip": false,
+              "type": "osm-standard"
+            },
+            "controls": {
+              "mouseWheelZoom": true,
+              "showAttribution": true,
+              "showDebug": false,
+              "showMeasure": false,
+              "showScale": false,
+              "showZoom": true
+            },
+            "layers": [
+              {
+                "config": {
+                  "showLegend": true,
+                  "style": {
+                    "color": {
+                      "field": "total_traffic_bytes",
+                      "fixed": "dark-green"
+                    },
+                    "opacity": 0.6,
+                    "rotation": {
+                      "field": "total_traffic_bytes",
+                      "fixed": 0,
+                      "max": 360,
+                      "min": -360,
+                      "mode": "mod"
+                    },
+                    "size": {
+                      "field": "total_traffic_bytes",
+                      "fixed": 5,
+                      "max": 20,
+                      "min": 2
+                    },
+                    "symbol": {
+                      "fixed": "img/icons/marker/circle.svg",
+                      "mode": "fixed"
+                    },
+                    "symbolAlign": {
+                      "horizontal": "center",
+                      "vertical": "center"
+                    },
+                    "textConfig": {
+                      "fontSize": 12,
+                      "offsetX": 0,
+                      "offsetY": 0,
+                      "textAlign": "center",
+                      "textBaseline": "middle"
+                    }
+                  }
+                },
+                "filterData": {
+                  "id": "byRefId",
+                  "options": "A"
+                },
+                "location": {
+                  "lookup": "country_code",
+                  "mode": "lookup"
+                },
+                "name": "Layer 4",
+                "tooltip": true,
+                "type": "markers"
+              }
+            ],
+            "tooltip": {
+              "mode": "details"
+            },
+            "view": {
+              "allLayers": true,
+              "id": "zero",
+              "lat": 0,
+              "lon": 0,
+              "zoom": 1
+            }
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    dictGetStringOrDefault('geoip_country', 'country_code', tuple(sa), '??') AS country_code,\n    sum(ibyt) AS total_traffic_bytes \nFROM ${database}.${table} \nWHERE\n    $__timeFilter(ts)           \n    AND NOT (\n        isIPAddressInRange(IPv4NumToString(sa), '10.0.0.0/8') OR\n        isIPAddressInRange(IPv4NumToString(sa), '172.16.0.0/12') OR\n        isIPAddressInRange(IPv4NumToString(sa), '192.168.0.0/16')\n    )\n    AND country_code != '??'\nGROUP BY\n    country_code                \nORDER BY\n    total_traffic_bytes DESC;",
+              "refId": "A"
+            }
+          ],
+          "title": "Geomap sa",
+          "type": "geomap"
+        }
+      ],
+      "title": "Geo Map",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 39
+      },
+      "id": 27,
+      "panels": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "applyToRow": true,
+                  "mode": "basic",
+                  "type": "color-background",
+                  "wrapText": false
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "#73BF69"
+                  }
+                ]
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "missing_minutes_count"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hidden",
+                    "value": false
+                  },
+                  {
+                    "id": "thresholds",
+                    "value": {
+                      "mode": "absolute",
+                      "steps": [
+                        {
+                          "color": "transparent"
+                        },
+                        {
+                          "color": "red",
+                          "value": 1
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 11,
+            "w": 12,
+            "x": 0,
+            "y": 86
+          },
+          "id": 24,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "enablePagination": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": true
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "aggregates": [],
+                "columns": [
+                  {
+                    "alias": "pr",
+                    "custom": false,
+                    "name": "pr",
+                    "type": "UInt8"
+                  }
+                ],
+                "database": "nfdump",
+                "filters": [],
+                "groupBy": [],
+                "limit": 1000,
+                "meta": {},
+                "mode": "list",
+                "orderBy": [],
+                "queryType": "table",
+                "table": "flows"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "aggregates": [],
+                  "columns": [
+                    {
+                      "alias": "pr",
+                      "custom": false,
+                      "name": "pr",
+                      "type": "UInt8"
+                    }
+                  ],
+                  "database": "nfdump",
+                  "filters": [],
+                  "groupBy": [],
+                  "limit": 1000,
+                  "meta": {},
+                  "mode": "list",
+                  "orderBy": [],
+                  "queryType": "table",
+                  "table": "flows"
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    report_date,\n    if(\n        report_date = today(),\n        dateDiff('minute', toStartOfDay(today()), now()) + 1,\n        1440\n    ) AS expected_minutes,\n    existing_minutes,\n    (expected_minutes - existing_minutes) AS missing_minutes_count\nFROM (\n    SELECT\n        toDate(ts) AS report_date,\n        count(DISTINCT toStartOfMinute(ts)) AS existing_minutes\n    FROM\n        ${database}.${table}\n    WHERE\n        ts >= today() - INTERVAL 3 DAY\n        AND ts < now()\n    GROUP BY\n        report_date\n) AS daily_counts\nORDER BY\n    report_date ASC;",
+              "refId": "A"
+            }
+          ],
+          "title": "Minutes per date (7 days)",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "existing_minutes": true,
+                  "expected_minutes": true,
+                  "parts": true,
+                  "size_bytes": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "partition": 0,
+                  "parts": 4,
+                  "rows": 1,
+                  "size_bytes": 2,
+                  "size_readable": 3
+                },
+                "renameByName": {
+                  "partition": "Data = partition name",
+                  "parts": "Parts",
+                  "rows": "Flows",
+                  "size_bytes": "",
+                  "size_readable": "Disk size"
+                }
+              }
+            }
+          ],
+          "type": "table"
+        }
+      ],
+      "title": "Old",
+      "type": "row"
     }
   ],
   "preload": false,
@@ -3082,5 +4261,5 @@
   "timezone": "browser",
   "title": "Netflow Clickhouse",
   "uid": "dejyks7mu87wga",
-  "version": 11
+  "version": 16
 }
