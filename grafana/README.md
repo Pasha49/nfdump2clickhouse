@@ -6,5 +6,5 @@
 ![5](https://codeberg.org/Pasha_49/nfdump2clickhouse/raw/branch/main/grafana/screens/5.png)
 ![6](https://codeberg.org/Pasha_49/nfdump2clickhouse/raw/branch/main/grafana/screens/6.png)
 ![7](https://codeberg.org/Pasha_49/nfdump2clickhouse/raw/branch/main/grafana/screens/7.png)
-![8](https://codeberg.org/Pasha_49/nfdump2clickhouse/raw/branch/main/grafana/screens/7.png)
+![8](https://codeberg.org/Pasha_49/nfdump2clickhouse/raw/branch/main/grafana/screens/8.png)
 ![9](https://codeberg.org/Pasha_49/nfdump2clickhouse/raw/branch/main/grafana/screens/9.png)

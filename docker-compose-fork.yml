@@ -12,8 +12,9 @@ services:
       - ./data:/var/lib/clickhouse/
       - ./logs:/var/log/clickhouse-server/
       - .custom_config.xml:/etc/clickhouse-server/config.d/custom_config.xml
-      - ./geoip/asn_dictionary.xml:/etc/clickhouse-server/asn_dictionary.xml
+#      - ./geoip/asn_dictionary.xml:/etc/clickhouse-server/asn_dictionary.xml #Uncomment to use the dictionaryes
 #      - ./geoip/conv_geolite2-asn-ipv4-num.csv:/opt/conv_geolite2-asn-ipv4-num.csv #Uncomment to use the ASN dictionary
+#      - ./geoip/conv_geolite2-geo-whois-asn-country-ipv4-num.csv:/opt/conv_geolite2-geo-whois-asn-country-ipv4-num.csv #Uncomment to use the GEOIP dictionary
     environment:
 #    Clickhouse stores datetime in UTC
 #    But displays in the time zone it is set to

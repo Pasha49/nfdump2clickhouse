@@ -33,4 +33,35 @@
             <max>90000</max>
         </lifetime>
     </dictionary>
+
+    <dictionary>
+        <name>geoip_country</name>
+        <source>
+            <file>
+                <path>/opt/conv_geolite2-geo-whois-asn-country-ipv4-num.csv</path>
+                <format>CSVWithNames</format>
+            </file>
+        </source>
+        <layout>
+            <ip_trie />
+        </layout>
+        <structure>
+            <key>
+                <attribute>
+                    <name>network</name>
+                    <type>String</type>
+                </attribute>
+            </key>
+            <attribute>
+                <name>country_code</name>
+                <type>String</type>
+                <null_value>??</null_value>
+            </attribute>
+        </structure>
+        <lifetime>
+            <min>86400</min>
+            <max>90000</max>
+        </lifetime>
+    </dictionary>
+
 </dictionaries>
