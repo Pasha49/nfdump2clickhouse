@@ -140,7 +140,7 @@
         ]
       },
       "gridPos": {
-        "h": 9,
+        "h": 10,
         "w": 12,
         "x": 0,
         "y": 0
@@ -250,6 +250,404 @@
     {
       "datasource": {
         "type": "grafana-clickhouse-datasource",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "percentage",
+            "steps": [
+              {
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Used"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "mode": "lcd",
+                  "type": "gauge",
+                  "valueDisplayMode": "color"
+                }
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green"
+                    },
+                    {
+                      "color": "semi-dark-green",
+                      "value": 0.6
+                    },
+                    {
+                      "color": "#EAB839",
+                      "value": 0.7
+                    },
+                    {
+                      "color": "semi-dark-orange",
+                      "value": 0.75
+                    },
+                    {
+                      "color": "semi-dark-red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Name"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 74
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Free space"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 96
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Path"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 157
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total space"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 103
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 12,
+        "y": 0
+      },
+      "id": 46,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": false
+        },
+        "showHeader": true,
+        "sortBy": []
+      },
+      "pluginVersion": "11.6.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${datasource}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "meta": {
+            "builderOptions": {
+              "columns": [],
+              "database": "",
+              "limit": 100,
+              "mode": "list",
+              "queryType": "table",
+              "table": ""
+            }
+          },
+          "pluginVersion": "4.8.2",
+          "queryType": "table",
+          "rawSql": "SELECT\n    name as Name,\n    path as Path,\n    formatReadableSize(free_space) as Free,\n    formatReadableSize(total_space) as Total,\n    1 - free_space/total_space as Used\nFROM system.disks",
+          "refId": "A"
+        }
+      ],
+      "title": "Disk usage",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {},
+            "renameByName": {
+              "Free": "Free space",
+              "Name": "",
+              "Path": "",
+              "Total": "Total space",
+              "Used": ""
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${datasource}"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "semi-dark-blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "uptime"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 2,
+        "x": 20,
+        "y": 0
+      },
+      "id": 48,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.6.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${datasource}"
+          },
+          "format": 1,
+          "meta": {
+            "builderOptions": {
+              "fields": [],
+              "limit": 100,
+              "mode": "list"
+            }
+          },
+          "queryType": "sql",
+          "rawSql": "SELECT uptime() as uptime",
+          "refId": "A"
+        }
+      ],
+      "title": "",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {},
+            "renameByName": {
+              "uptime": "Server uptime"
+            }
+          }
+        }
+      ],
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "semi-dark-blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Version"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 2,
+        "x": 22,
+        "y": 0
+      },
+      "id": 49,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "percentChangeColorMode": "standard",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "11.6.1",
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${datasource}"
+          },
+          "format": 1,
+          "meta": {
+            "builderOptions": {
+              "fields": [],
+              "limit": 100,
+              "mode": "list"
+            }
+          },
+          "queryType": "sql",
+          "rawSql": "SELECT version()",
+          "refId": "A"
+        }
+      ],
+      "title": "",
+      "transformations": [
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "destinationType": "string",
+                "targetField": "Version"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {},
+            "renameByName": {
+              "version()": "Version"
+            }
+          }
+        }
+      ],
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
         "uid": "PDEE91DDB90597936"
       },
       "fieldConfig": {
@@ -308,18 +706,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "query"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 860
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "normalized_query_hash"
             },
             "properties": [
@@ -332,10 +718,10 @@
         ]
       },
       "gridPos": {
-        "h": 9,
+        "h": 6,
         "w": 12,
         "x": 12,
-        "y": 0
+        "y": 4
       },
       "id": 15,
       "options": {
@@ -444,7 +830,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 9
+        "y": 10
       },
       "id": 22,
       "panels": [
@@ -527,7 +913,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 119
+                    "value": 96
                   }
                 ]
               },
@@ -599,7 +985,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 185
+                    "value": 170
                   }
                 ]
               },
@@ -611,7 +997,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 104
+                    "value": 91
                   }
                 ]
               },
@@ -659,7 +1045,7 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 139
+                    "value": 78
                   }
                 ]
               },
@@ -671,17 +1057,65 @@
                 "properties": [
                   {
                     "id": "custom.width",
-                    "value": 168
+                    "value": 136
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Raw size"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 93
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "CR (Compression Ratio)"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 52
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "MinML (Min merge level)"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 80
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "MaxML (Max merge level)"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 81
                   }
                 ]
               }
             ]
           },
           "gridPos": {
-            "h": 11,
-            "w": 24,
+            "h": 10,
+            "w": 12,
             "x": 0,
-            "y": 246
+            "y": 11
           },
           "id": 25,
           "options": {
@@ -755,7 +1189,7 @@
               "refId": "A"
             }
           ],
-          "title": "Date, flows, size v2",
+          "title": "Date, flows, size, compress, parts, merge",
           "transformations": [
             {
               "id": "organize",
@@ -768,15 +1202,15 @@
                 },
                 "includeByName": {},
                 "indexByName": {
-                  "age_seconds": 9,
-                  "avg_part_size_readable": 10,
-                  "avg_row_size_bytes": 7,
+                  "age_seconds": 11,
+                  "avg_part_size_readable": 13,
+                  "avg_row_size_bytes": 12,
                   "compression_ratio": 6,
-                  "last_modified": 8,
-                  "max_merge_level": 13,
-                  "min_merge_level": 12,
+                  "last_modified": 7,
+                  "max_merge_level": 10,
+                  "min_merge_level": 9,
                   "partition": 0,
-                  "parts": 11,
+                  "parts": 8,
                   "size_bytes": 2,
                   "size_readable": 4,
                   "total_rows": 1,
@@ -784,124 +1218,25 @@
                   "uncompressed_size_readable": 5
                 },
                 "renameByName": {
-                  "avg_row_size_bytes": "",
-                  "compression_ratio": "Ratio compress",
+                  "age_seconds": "",
+                  "avg_part_size_readable": "AVG part size",
+                  "avg_row_size_bytes": "AVG row size bytes",
+                  "compression_ratio": "CR (Compression Ratio)",
+                  "max_merge_level": "MaxML (Max merge level)",
+                  "min_merge_level": "MinML (Min merge level)",
                   "partition": "Data = partition name",
                   "parts": "Parts",
                   "rows": "Flows",
                   "size_bytes": "Disk size",
                   "size_readable": "Disk size",
-                  "uncompressed_size_bytes": "Uncompressed size",
+                  "total_rows": "Total rows",
+                  "uncompressed_size_bytes": "Raw size",
                   "uncompressed_size_readable": ""
                 }
               }
             }
           ],
           "type": "table"
-        },
-        {
-          "datasource": {
-            "type": "grafana-clickhouse-datasource",
-            "uid": "PDEE91DDB90597936"
-          },
-          "fieldConfig": {
-            "defaults": {
-              "color": {
-                "mode": "palette-classic"
-              },
-              "custom": {
-                "axisBorderShow": false,
-                "axisCenteredZero": false,
-                "axisColorMode": "text",
-                "axisLabel": "",
-                "axisPlacement": "auto",
-                "barAlignment": 0,
-                "barWidthFactor": 0.6,
-                "drawStyle": "line",
-                "fillOpacity": 0,
-                "gradientMode": "none",
-                "hideFrom": {
-                  "legend": false,
-                  "tooltip": false,
-                  "viz": false
-                },
-                "insertNulls": false,
-                "lineInterpolation": "linear",
-                "lineWidth": 1,
-                "pointSize": 5,
-                "scaleDistribution": {
-                  "type": "linear"
-                },
-                "showPoints": "auto",
-                "spanNulls": false,
-                "stacking": {
-                  "group": "A",
-                  "mode": "none"
-                },
-                "thresholdsStyle": {
-                  "mode": "off"
-                }
-              },
-              "mappings": [],
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green"
-                  },
-                  {
-                    "color": "red",
-                    "value": 80
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "gridPos": {
-            "h": 11,
-            "w": 12,
-            "x": 0,
-            "y": 358
-          },
-          "id": 21,
-          "options": {
-            "legend": {
-              "calcs": [],
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": true
-            },
-            "tooltip": {
-              "hideZeros": false,
-              "mode": "single",
-              "sort": "none"
-            }
-          },
-          "pluginVersion": "11.6.1",
-          "targets": [
-            {
-              "editorType": "sql",
-              "format": 0,
-              "meta": {
-                "builderOptions": {
-                  "columns": [],
-                  "database": "",
-                  "limit": 1000,
-                  "mode": "list",
-                  "queryType": "table",
-                  "table": ""
-                }
-              },
-              "pluginVersion": "4.8.2",
-              "queryType": "timeseries",
-              "rawSql": "\nSELECT\n    $__timeInterval(ts) AS time,\n    count() AS row_count\nFROM\n    ${database}.${table}\nWHERE\n    $__timeFilter(ts)\nGROUP BY\n    time\nORDER BY\n    time ASC;",
-              "refId": "A"
-            }
-          ],
-          "timeFrom": "24h",
-          "title": "Flows per time",
-          "type": "timeseries"
         },
         {
           "datasource": {
@@ -962,14 +1297,26 @@
                     }
                   }
                 ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "report_date"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 595
+                  }
+                ]
               }
             ]
           },
           "gridPos": {
-            "h": 11,
+            "h": 10,
             "w": 12,
             "x": 12,
-            "y": 358
+            "y": 11
           },
           "id": 26,
           "options": {
@@ -1073,6 +1420,364 @@
             }
           ],
           "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds",
+                "seriesBy": "last"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "scheme",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineStyle": {
+                  "fill": "solid"
+                },
+                "lineWidth": 1,
+                "pointSize": 5,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red"
+                  },
+                  {
+                    "color": "green",
+                    "value": 100000
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 13,
+            "w": 12,
+            "x": 0,
+            "y": 78
+          },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 0,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "timeseries",
+              "rawSql": "\nSELECT\n    $__timeInterval(ts) AS time,\n    count() AS row_count\nFROM\n    ${database}.${table}\nWHERE\n    $__timeFilter(ts)\nGROUP BY\n    time\nORDER BY\n    time ASC;",
+              "refId": "A"
+            }
+          ],
+          "timeFrom": "24h",
+          "title": "Flows per time",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${datasource}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "Read rows",
+                "axisPlacement": "auto",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 26,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1,
+                "pointSize": 5,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  }
+                ]
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "read_rows"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "dark-blue",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "written_rows"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "dark-red",
+                      "mode": "fixed"
+                    }
+                  },
+                  {
+                    "id": "custom.axisPlacement",
+                    "value": "right"
+                  },
+                  {
+                    "id": "custom.axisLabel",
+                    "value": "Written rows"
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 78
+          },
+          "id": 50,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "${datasource}"
+              },
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "fields": [],
+                  "limit": 100,
+                  "mode": "list"
+                }
+              },
+              "queryType": "sql",
+              "rawSql": "SELECT toStartOfInterval(toDateTime(event_time), INTERVAL 60 second),  sum(read_rows) read_rows, sum(written_rows) written_rows FROM system.query_log WHERE $__timeFilter(event_time) GROUP BY event_time ORDER BY event_time ASC",
+              "refId": "A"
+            }
+          ],
+          "timeFrom": "24h",
+          "title": "Read vs Write Rows",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${datasource}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "inspect": false
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Usages"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 5,
+            "w": 12,
+            "x": 12,
+            "y": 86
+          },
+          "id": 47,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "fields": [],
+                "limit": 100,
+                "mode": "list"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "${datasource}"
+              },
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "fields": [],
+                  "limit": 100,
+                  "mode": "list"
+                }
+              },
+              "queryType": "sql",
+              "rawSql": "SELECT source, type, status, count() \"count\" FROM system.dictionaries GROUP BY source, type, status ORDER BY status DESC, source",
+              "refId": "A"
+            }
+          ],
+          "title": "Dictionaries",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "type": true
+                },
+                "includeByName": {},
+                "indexByName": {},
+                "renameByName": {
+                  "count": "Usages",
+                  "source": "Source",
+                  "status": "Status",
+                  "type": "Type"
+                }
+              }
+            }
+          ],
+          "type": "table"
         }
       ],
       "title": "Netflow, db",
@@ -1084,7 +1789,404 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 10
+        "y": 11
+      },
+      "id": 45,
+      "panels": [
+        {
+          "datasource": {
+            "type": "datasource",
+            "uid": "grafana"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "thresholdsStyle": {
+                  "mode": "color",
+                  "thresholds": []
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 2,
+            "x": 0,
+            "y": 12
+          },
+          "id": 40,
+          "maxPerRow": 6,
+          "options": {
+            "alertCustomMessage": "",
+            "alwaysVisibleFilter": false,
+            "autoScroll": false,
+            "browserTabNamePattern": "",
+            "collapsedByDefault": false,
+            "customValue": false,
+            "displayMode": "minimize",
+            "emptyValue": false,
+            "favorites": {
+              "enabled": false,
+              "storage": "browser"
+            },
+            "filter": false,
+            "groupSelection": false,
+            "header": true,
+            "isMinimizeForTable": false,
+            "isUseLocalTime": false,
+            "minimizeOutputFormat": "text",
+            "padding": 10,
+            "persistent": false,
+            "saveSelectedGroup": false,
+            "saveSelectedGroupKey": "",
+            "showGroupTotal": false,
+            "showLabel": false,
+            "showName": false,
+            "showResetButton": false,
+            "showTotal": false,
+            "statusSort": false,
+            "sticky": false,
+            "tabsInOrder": true,
+            "variable": "date_part"
+          },
+          "pluginVersion": "3.9.0",
+          "targets": [
+            {
+              "datasource": {
+                "type": "datasource",
+                "uid": "grafana"
+              },
+              "queryType": "randomWalk",
+              "refId": "A"
+            }
+          ],
+          "title": "Date",
+          "type": "volkovlabs-variable-panel"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "continuous-GrYlRd"
+              },
+              "custom": {
+                "axisPlacement": "auto",
+                "fillOpacity": 70,
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineWidth": 0,
+                "spanNulls": false
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 22,
+            "x": 2,
+            "y": 12
+          },
+          "id": 41,
+          "options": {
+            "alignValue": "center",
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": false
+            },
+            "mergeValues": true,
+            "rowHeight": 0.95,
+            "showValue": "never",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "WITH\n    toDate(parseDateTimeBestEffort('${date_part}')) AS target_date,\n    toStartOfDay(target_date) AS day_start,\n    toStartOfDay(target_date + INTERVAL 1 DAY) AS day_end,\n\n    arrayJoin(\n        arrayMap(\n            x -> dateAdd(minute, x, day_start),\n            range(1440)\n        )\n    ) AS minute_timestamp,\n\n\n    (\n        SELECT\n            groupUniqArray(toStartOfMinute(ts))\n        FROM ${database}.${table}\n        WHERE\n            toDate(ts) = target_date\n            AND ts >= day_start AND ts < day_end\n    ) AS existing_minutes_array\n\nSELECT\n    minute_timestamp AS time,\n    if(has(existing_minutes_array, minute_timestamp), 0, 1) AS data_exists_flag\nFROM\n    system.one\nORDER BY\n    time ASC;",
+              "refId": "A"
+            }
+          ],
+          "timeFrom": "24h",
+          "title": "Skips of minutes",
+          "type": "state-timeline"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "continuous-GrYlRd"
+              },
+              "custom": {
+                "axisPlacement": "auto",
+                "fillOpacity": 70,
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineWidth": 0,
+                "spanNulls": false
+              },
+              "mappings": [
+                {
+                  "options": {
+                    "0": {
+                      "color": "dark-red",
+                      "index": 0,
+                      "text": "Missing Data"
+                    },
+                    "1": {
+                      "color": "orange",
+                      "index": 1,
+                      "text": "Low Volume (<100 rows)"
+                    },
+                    "2": {
+                      "color": "green",
+                      "index": 2,
+                      "text": "Data Exists (>=100 rows)"
+                    }
+                  },
+                  "type": "value"
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green"
+                  },
+                  {
+                    "color": "red",
+                    "value": 80
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 22,
+            "x": 2,
+            "y": 53
+          },
+          "id": 42,
+          "options": {
+            "alignValue": "center",
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": false
+            },
+            "mergeValues": true,
+            "rowHeight": 0.95,
+            "showValue": "never",
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "WITH\n    toDate(parseDateTimeBestEffort('${date_part}')) AS target_date,\n    toStartOfDay(target_date) AS day_start,\n    toStartOfDay(target_date + INTERVAL 1 DAY) AS day_end,\n    all_possible_minutes AS (\n        SELECT\n            dateAdd(minute, number, day_start) AS minute_timestamp\n        FROM\n            numbers(1440)\n    ),\n    existing_minute_counts AS (\n        SELECT\n            toStartOfMinute(ts) AS minute_ts,\n            count() AS actual_row_count\n        FROM ${database}.${table}\n        WHERE\n            toDate(ts) = target_date\n            AND ts >= day_start AND ts < day_end\n        GROUP BY\n            minute_ts\n    )\n\nSELECT\n    apm.minute_timestamp AS time,\n    multiIf(\n        COALESCE(emc.actual_row_count, -1) = -1, 0,  \n        COALESCE(emc.actual_row_count, -1) < 10000, 1, \n        2\n    ) AS data_status_flag\nFROM\n    all_possible_minutes apm\nLEFT JOIN\n    existing_minute_counts emc ON apm.minute_timestamp = emc.minute_ts\nORDER BY\n    apm.minute_timestamp ASC;",
+              "refId": "A"
+            }
+          ],
+          "title": "Few lines in minutes",
+          "type": "state-timeline"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds",
+                "seriesBy": "last"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 0,
+                "gradientMode": "scheme",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineStyle": {
+                  "fill": "solid"
+                },
+                "lineWidth": 1,
+                "pointSize": 5,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "auto",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red"
+                  },
+                  {
+                    "color": "green",
+                    "value": 100000
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 22,
+            "x": 2,
+            "y": 60
+          },
+          "id": 44,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "hideZeros": false,
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "editorType": "sql",
+              "format": 0,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "timeseries",
+              "rawSql": "WITH\n    toDate(parseDateTimeBestEffort('${date_part}')) AS target_date_from_var,\n    toStartOfDay(target_date_from_var) AS day_start,\n    toStartOfDay(target_date_from_var + INTERVAL 1 DAY) AS day_end\nSELECT\n    $__timeInterval(ts) AS time,\n    count() AS row_count\nFROM\n    ${database}.${table}\nWHERE\n    ts >= day_start\n    AND ts < day_end\nGROUP BY\n    time\nORDER BY\n    time ASC;",
+              "refId": "A"
+            }
+          ],
+          "timeFrom": "24h",
+          "title": "Flows per minute in the part",
+          "type": "timeseries"
+        }
+      ],
+      "title": "Debug missing minutes",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 12
       },
       "id": 36,
       "panels": [
@@ -1101,7 +2203,7 @@
             "h": 21,
             "w": 12,
             "x": 0,
-            "y": 11
+            "y": 764
           },
           "id": 34,
           "options": {
@@ -1189,7 +2291,7 @@
             "h": 21,
             "w": 12,
             "x": 12,
-            "y": 11
+            "y": 764
           },
           "id": 35,
           "options": {
@@ -1274,7 +2376,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 11
+        "y": 13
       },
       "id": 37,
       "panels": [
@@ -1310,7 +2412,7 @@
             "h": 17,
             "w": 5,
             "x": 0,
-            "y": 12
+            "y": 14
           },
           "id": 38,
           "options": {
@@ -1409,7 +2511,7 @@
             "h": 17,
             "w": 19,
             "x": 5,
-            "y": 12
+            "y": 14
           },
           "id": 39,
           "interval": "3m",
@@ -1487,7 +2589,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 12
+        "y": 14
       },
       "id": 20,
       "panels": [
@@ -1540,7 +2642,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 224
+            "y": 1465
           },
           "id": 19,
           "interval": "5m",
@@ -1614,7 +2716,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 13
+        "y": 15
       },
       "id": 29,
       "panels": [
@@ -1692,7 +2794,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 523
+            "y": 1764
           },
           "id": 28,
           "interval": "5m",
@@ -1766,7 +2868,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 16
       },
       "id": 13,
       "panels": [
@@ -1838,7 +2940,7 @@
             "h": 17,
             "w": 12,
             "x": 0,
-            "y": 785
+            "y": 2026
           },
           "id": 10,
           "options": {
@@ -1956,7 +3058,7 @@
             "h": 17,
             "w": 12,
             "x": 12,
-            "y": 785
+            "y": 2026
           },
           "id": 11,
           "options": {
@@ -2016,7 +3118,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 15
+        "y": 17
       },
       "id": 31,
       "panels": [
@@ -2069,7 +3171,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 109
+            "y": 1350
           },
           "id": 30,
           "interval": "5m",
@@ -2143,7 +3245,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 16
+        "y": 18
       },
       "id": 14,
       "panels": [
@@ -2275,7 +3377,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 668
+            "y": 1909
           },
           "id": 6,
           "interval": "3m",
@@ -2410,7 +3512,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 668
+            "y": 1909
           },
           "id": 2,
           "interval": "5m",
@@ -2580,7 +3682,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 713
+            "y": 1954
           },
           "id": 5,
           "interval": "5m",
@@ -2704,7 +3806,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 713
+            "y": 1954
           },
           "id": 8,
           "interval": "1m",
@@ -2827,7 +3929,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 722
+            "y": 1963
           },
           "id": 18,
           "interval": "1m",
@@ -2878,7 +3980,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 17
+        "y": 19
       },
       "id": 16,
       "panels": [
@@ -2922,7 +4024,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 670
+            "y": 1911
           },
           "id": 3,
           "options": {
@@ -3066,7 +4168,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 670
+            "y": 1911
           },
           "id": 4,
           "options": {
@@ -3212,7 +4314,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 679
+            "y": 1920
           },
           "id": 7,
           "interval": "1m",
@@ -3358,7 +4460,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 679
+            "y": 1920
           },
           "id": 9,
           "interval": "1m",
@@ -3581,7 +4683,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 688
+            "y": 1929
           },
           "id": 12,
           "interval": "1m",
@@ -3808,7 +4910,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 688
+            "y": 1929
           },
           "id": 17,
           "interval": "1m",
@@ -3951,7 +5053,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 697
+            "y": 1938
           },
           "id": 23,
           "interval": "1m",
@@ -4067,7 +5169,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 18
+        "y": 20
       },
       "id": 33,
       "panels": [
@@ -4108,7 +5210,7 @@
             "h": 16,
             "w": 16,
             "x": 0,
-            "y": 112
+            "y": 1353
           },
           "id": 32,
           "options": {
@@ -4229,7 +5331,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 19
+        "y": 21
       },
       "id": 27,
       "panels": [
@@ -4299,7 +5401,7 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 322
+            "y": 773
           },
           "id": 24,
           "options": {
@@ -4369,11 +5471,11 @@
               },
               "pluginVersion": "4.8.2",
               "queryType": "table",
-              "rawSql": "SELECT\n    report_date,\n    if(\n        report_date = today(),\n        dateDiff('minute', toStartOfDay(today()), now()) + 1,\n        1440\n    ) AS expected_minutes,\n    existing_minutes,\n    (expected_minutes - existing_minutes) AS missing_minutes_count\nFROM (\n    SELECT\n        toDate(ts) AS report_date,\n        count(DISTINCT toStartOfMinute(ts)) AS existing_minutes\n    FROM\n        ${database}.${table}\n    WHERE\n        ts >= today() - INTERVAL 3 DAY\n        AND ts < now()\n    GROUP BY\n        report_date\n) AS daily_counts\nORDER BY\n    report_date ASC;",
+              "rawSql": "SELECT\n    report_date,\n    if(\n        report_date = today(),\n        dateDiff('minute', toStartOfDay(today()), now()) + 1,\n        1440\n    ) AS expected_minutes,\n    existing_minutes,\n    (expected_minutes - existing_minutes) AS missing_minutes_count\nFROM (\n    SELECT\n        toDate(ts) AS report_date,\n        count(DISTINCT toStartOfMinute(ts)) AS existing_minutes\n    FROM\n        ${database}.${table}\n    WHERE\n        ts >= today() - INTERVAL 5 DAY\n        AND ts < now()\n    GROUP BY\n        report_date\n) AS daily_counts\nORDER BY\n    report_date ASC;",
               "refId": "A"
             }
           ],
-          "title": "Minutes per date (7 days)",
+          "title": "Minutes per date (6 days)",
           "transformations": [
             {
               "id": "organize",
@@ -5728,6 +6830,20 @@
         ],
         "query": "AD:Andorra, AE:United Arab Emirates, AF:Afghanistan, AG:Antigua and Barbuda, AI:Anguilla, AL:Albania, AM:Armenia, AO:Angola, AQ:Antarctica, AR:Argentina, AS:American Samoa, AT:Austria, AU:Australia, AW:Aruba, AX:Åland Islands, AZ:Azerbaijan, BA:Bosnia and Herzegovina, BB:Barbados, BD:Bangladesh, BE:Belgium, BF:Burkina Faso, BG:Bulgaria, BH:Bahrain, BI:Burundi, BJ:Benin, BL:Saint Barthélemy, BM:Bermuda, BN:Brunei Darussalam, BO:Bolivia, BQ:Bonaire, BR:Brazil, BS:Bahamas, BT:Bhutan, BV:Bouvet Island, BW:Botswana, BY:Belarus, BZ:Belize, CA:Canada, CC:Cocos (Keeling) Islands, CD:Congo, CF:Central African Republic, CG:Congo, CH:Switzerland, CI:Côte d'Ivoire, CK:Cook Islands, CL:Chile, CM:Cameroon, CN:China, CO:Colombia, CR:Costa Rica, CU:Cuba, CV:Cabo Verde, CW:Curaçao, CX:Christmas Island, CY:Cyprus, CZ:Czechia, DE:Germany, DJ:Djibouti, DK:Denmark, DM:Dominica, DO:Dominican Republic, DZ:Algeria, EC:Ecuador, EE:Estonia, EG:Egypt, EH:Western Sahara, ER:Eritrea, ES:Spain, ET:Ethiopia, FI:Finland, FJ:Fiji, FK:Falkland Islands, FM:Micronesia, FO:Faroe Islands, FR:France, GA:Gabon, GB:United Kingdom, GD:Grenada, GE:Georgia, GF:French Guiana, GG:Guernsey, GH:Ghana, GI:Gibraltar, GL:Greenland, GM:Gambia, GN:Guinea, GP:Guadeloupe, GQ:Equatorial Guinea, GR:Greece, GS:South Georgia, GT:Guatemala, GU:Guam, GW:Guinea-Bissau, GY:Guyana, HK:Hong Kong, HM:Heard Island, HN:Honduras, HR:Croatia, HT:Haiti, HU:Hungary, ID:Indonesia, IE:Ireland, IL:Israel, IM:Isle of Man, IN:India, IO:British Indian Ocean Territory, IQ:Iraq, IR:Iran, IS:Iceland, IT:Italy, JE:Jersey, JM:Jamaica, JO:Jordan, JP:Japan, KE:Kenya, KG:Kyrgyzstan, KH:Cambodia, KI:Kiribati, KM:Comoros, KN:Saint Kitts and Nevis, KP:North Korea, KR:South Korea, KW:Kuwait, KY:Cayman Islands, KZ:Kazakhstan, LA:Lao People's Democratic Republic, LB:Lebanon, LC:Saint Lucia, LI:Liechtenstein, LK:Sri Lanka, LR:Liberia, LS:Lesotho, LT:Lithuania, LU:Luxembourg, LV:Latvia, LY:Libya, MA:Morocco, MC:Monaco, MD:Moldova, ME:Montenegro, MF:Saint Martin, MG:Madagascar, MH:Marshall Islands, MK:North Macedonia, ML:Mali, MM:Myanmar, MN:Mongolia, MO:Macao, MP:Northern Mariana Islands, MQ:Martinique, MR:Mauritania, MS:Montserrat, MT:Malta, MU:Mauritius, MV:Maldives, MW:Malawi, MX:Mexico, MY:Malaysia, MZ:Mozambique, NA:Namibia, NC:New Caledonia, NE:Niger, NF:Norfolk Island, NG:Nigeria, NI:Nicaragua, NL:Netherlands, NO:Norway, NP:Nepal, NR:Nauru, NU:Niue, NZ:New Zealand, OM:Oman, PA:Panama, PE:Peru, PF:French Polynesia, PG:Papua New Guinea, PH:Philippines, PK:Pakistan, PL:Poland, PM:Saint Pierre and Miquelon, PN:Pitcairn, PR:Puerto Rico, PS:Palestine, PT:Portugal, PW:Palau, PY:Paraguay, QA:Qatar, RE:Réunion, RO:Romania, RS:Serbia, RU:Russia, RW:Rwanda, SA:Saudi Arabia, SB:Solomon Islands, SC:Seychelles, SD:Sudan, SE:Sweden, SG:Singapore, SH:Saint Helena, SI:Slovenia, SJ:Svalbard and Jan Mayen, SK:Slovakia, SL:Sierra Leone, SM:San Marino, SN:Senegal, SO:Somalia, SR:Suriname, SS:South Sudan, ST:Sao Tome and Principe, SV:El Salvador, SX:Sint Maarten, SY:Syrian Arab Republic, SZ:Eswatini, TC:Turks and Caicos Islands, TD:Chad, TF:French Southern Territories, TG:Togo, TH:Thailand, TJ:Tajikistan, TK:Tokelau, TL:Timor-Leste, TM:Turkmenistan, TN:Tunisia, TO:Tonga, TR:Turkey, TT:Trinidad and Tobago, TV:Tuvalu, TW:Taiwan, TZ:Tanzania, UA:Ukraine, UG:Uganda, UM:United States Minor Outlying Islands, US:United States, UY:Uruguay, UZ:Uzbekistan, VA:Holy See, VC:Saint Vincent and the Grenadines, VE:Venezuela, VG:Virgin Islands, VI:Virgin Islands, VN:Viet Nam, VU:Vanuatu, WF:Wallis and Futuna, WS:Samoa, YE:Yemen, YT:Mayotte, ZA:South Africa, ZM:Zambia, ZW:Zimbabwe",
         "type": "custom"
+      },
+      {
+        "current": {
+          "text": "20250109",
+          "value": "20250109"
+        },
+        "definition": "SELECT \n  partition \nFROM \n  system.parts \nWHERE \n  database = '${database}' \n  AND `table` = '${table}' \n  AND active \nGROUP BY \n  partition \nORDER BY \n  partition ASC;\n",
+        "includeAll": true,
+        "name": "date_part",
+        "options": [],
+        "query": "SELECT \n  partition \nFROM \n  system.parts \nWHERE \n  database = '${database}' \n  AND `table` = '${table}' \n  AND active \nGROUP BY \n  partition \nORDER BY \n  partition ASC;\n",
+        "refresh": 1,
+        "regex": "",
+        "type": "query"
       }
     ]
   },
@@ -5739,5 +6855,5 @@
   "timezone": "browser",
   "title": "Netflow Clickhouse",
   "uid": "dejyks7mu87wga",
-  "version": 18
+  "version": 24
 }
