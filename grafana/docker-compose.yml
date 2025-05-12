@@ -4,7 +4,8 @@ services:
     environment:
       - GF_INSTALL_PLUGINS=
             https://github.com/grafana/clickhouse-datasource/releases/download/v4.8.2/grafana-clickhouse-datasource-4.8.2.linux_amd64.zip;grafana-clickhouse-datasource,
-            https://github.com/digrich/bubblechart-panel/releases/download/v2.0.1/digrich-bubblechart-panel-2.0.1.zip;digrich-bubblechart-panel
+            https://github.com/digrich/bubblechart-panel/releases/download/v2.0.1/digrich-bubblechart-panel-2.0.1.zip;digrich-bubblechart-panel,
+            https://github.com/VolkovLabs/business-variable/releases/download/v3.9.0/volkovlabs-variable-panel-3.9.0.zip;volkovlabs-variable-panel
       - CLICK_DB_NAME=nfdump
       - CLICK_USER=default
       - CLICK_PASSWORD= #passwd
