@@ -55,103 +55,150 @@ class Handler(RegexMatchingEventHandler):
         self.stability_delay = int(config.get('stability_delay_seconds', 5))
         self.stability_checks = int(config.get('stability_max_checks', 10))
         self.check_interval = float(config.get('stability_check_interval_seconds', 1.0))
+        
+        # Set to keep track of files currently being processed or checked for stability
+        self.processing_files = set()
 
-    def completed_callback(self, result):
+    # Modified callback to accept original_source_file
+    def completed_callback(self, result, original_source_file):
         # --- Added check for None result ---
         if result:
-            logger.info(f"Completed: {result['src']} in {result['toCSV']+result['toParquet']+result['toCH']:.2f} seconds")
+            # Use .get with a fallback for total_duration if it's not in the result dict for some reason
+            total_duration = result.get('total_duration', result.get('toCSV', 0) + result.get('toParquet', 0) + result.get('toCH', 0))
+            logger.info(f"Completed: {result['src']} in {total_duration:.2f} seconds")
             logger.info(f"\t to CSV: {result['toCSV']:.2f}s, to Parquet: {result['toParquet']:.2f}s, CH ingest: {result['toCH']:.2f}s")
         else:
             # Log if the callback receives None, indicating potential early failure in 'convert'
-            logger.warning("Completed callback received None result.")
+            logger.warning(f"Completed callback received None result for {original_source_file}.")
+        
+        # Remove from processing set
+        if original_source_file in self.processing_files:
+            self.processing_files.remove(original_source_file)
+            logger.debug(f"Removed {original_source_file} from processing_files set after completion.")
+        else:
+            # This case might happen if the file was removed due to an error during stability check
+            # or if the event was somehow duplicated after processing started and finished quickly.
+            logger.debug(f"File {original_source_file} was not in processing_files set upon completion. This might be okay if it was handled earlier.")
 
 
-    def error_callback(self, error):
-        logger.error(f"Error from worker pool: {error}", exc_info=True) # Log traceback if possible
+    # Modified callback to accept original_source_file
+    def error_callback(self, error, original_source_file):
+        logger.error(f"Error from worker pool for {original_source_file}: {error}", exc_info=True) # Log traceback if possible
+        
+        # Remove from processing set
+        if original_source_file in self.processing_files:
+            self.processing_files.remove(original_source_file)
+            logger.debug(f"Removed {original_source_file} from processing_files set after error.")
+        else:
+            # Similar to completed_callback, this might be okay under certain race conditions or prior removals.
+            logger.debug(f"File {original_source_file} was not in processing_files set upon error. This might be okay if it was handled earlier.")
 
-
-    # Original __convert method, now replaced by stability check logic below
-    # def __convert(self, source_file):
-    #     logger.info(f"Submitting {source_file} for conversion")
-    #     self.pool.apply_async(convert,
-    #                           args=(source_file,self.config),
-    #                           callback=self.completed_callback,
-    #                           error_callback=self.error_callback)
 
     # --- NEW: Method to check file stability ---
     def _check_stability_and_submit(self, source_file):
         """
         Checks if the file modification time is stable for a configured duration
         before submitting it to the processing pool.
+        Manages removal from self.processing_files if submission does not occur.
+        Callbacks (completed_callback, error_callback) handle removal if submitted.
         """
         logger.debug(f"Checking stability for {source_file}...")
         last_mtime = -1
         stable_since = -1
         checks_done = 0
+        submitted_to_pool = False # Flag to track if the file was successfully submitted
 
-        while checks_done < self.stability_checks:
-            checks_done += 1
-            try:
-                if not os.path.exists(source_file):
-                    logger.warning(f"File {source_file} disappeared during stability check. Skipping.")
-                    return
+        try:
+            while checks_done < self.stability_checks:
+                checks_done += 1
+                try:
+                    if not os.path.exists(source_file):
+                        logger.warning(f"File {source_file} disappeared during stability check. Skipping.")
+                        return # Exit method; finally block will handle removal from processing_files
 
-                current_mtime = os.path.getmtime(source_file)
-                now = time.time()
+                    current_mtime = os.path.getmtime(source_file)
+                    now = time.time()
 
-                if last_mtime == -1: # First check
-                    last_mtime = current_mtime
-                    stable_since = now
-                    logger.debug(f"[{checks_done}/{self.stability_checks}] Initial mtime for {os.path.basename(source_file)}: {last_mtime}")
-                elif current_mtime != last_mtime: # File modified since last check
-                    logger.debug(f"[{checks_done}/{self.stability_checks}] File {os.path.basename(source_file)} modified again (mtime: {current_mtime}). Resetting stability timer.")
-                    last_mtime = current_mtime
-                    stable_since = now
-                else: # File mtime is stable
-                    stable_duration = now - stable_since
-                    logger.debug(f"[{checks_done}/{self.stability_checks}] File {os.path.basename(source_file)} mtime stable ({current_mtime}) for {stable_duration:.2f}s.")
-                    if stable_duration >= self.stability_delay:
-                        logger.info(f"File {os.path.basename(source_file)} is stable for {stable_duration:.2f}s (>= {self.stability_delay}s). Submitting.")
-                        # Submit using the config passed to this handler instance
-                        self.pool.apply_async(convert,
-                                              args=(source_file, self.config),
-                                              callback=self.completed_callback,
-                                              error_callback=self.error_callback)
-                        return # Submitted successfully
+                    if last_mtime == -1: # First check
+                        last_mtime = current_mtime
+                        stable_since = now
+                        logger.debug(f"[{checks_done}/{self.stability_checks}] Initial mtime for {os.path.basename(source_file)}: {last_mtime}")
+                    elif current_mtime != last_mtime: # File modified since last check
+                        logger.debug(f"[{checks_done}/{self.stability_checks}] File {os.path.basename(source_file)} modified again (mtime: {current_mtime}). Resetting stability timer.")
+                        last_mtime = current_mtime
+                        stable_since = now
+                    else: # File mtime is stable
+                        stable_duration = now - stable_since
+                        logger.debug(f"[{checks_done}/{self.stability_checks}] File {os.path.basename(source_file)} mtime stable ({current_mtime}) for {stable_duration:.2f}s.")
+                        if stable_duration >= self.stability_delay:
+                            logger.info(f"File {os.path.basename(source_file)} is stable for {stable_duration:.2f}s (>= {self.stability_delay}s). Submitting.")
+                            # Submit using the config passed to this handler instance
+                            # Use lambda to capture current source_file for callbacks
+                            self.pool.apply_async(convert,
+                                                  args=(source_file, self.config),
+                                                  callback=lambda res, sf_captured=source_file: self.completed_callback(res, sf_captured),
+                                                  error_callback=lambda err, sf_captured=source_file: self.error_callback(err, sf_captured))
+                            submitted_to_pool = True # Mark as submitted
+                            return # Submitted successfully; callbacks will handle removal from processing_files
 
-            except FileNotFoundError:
-                 logger.warning(f"File {source_file} not found during stability check (race condition?). Skipping.")
-                 return
-            except Exception as e:
-                logger.error(f"Error checking stability for {source_file}: {e}", exc_info=True)
-                pass # Allow loop to continue after error
+                except FileNotFoundError:
+                     logger.warning(f"File {source_file} not found during stability check (race condition?). Skipping.")
+                     return # Exit method; finally block will handle removal from processing_files
+                except Exception as e:
+                    logger.error(f"Error checking stability for {source_file}: {e}", exc_info=True)
+                    # Allow loop to continue for more checks if desired, or return to stop trying for this file
+                    # For now, we let it try more checks, but if it fails consistently, it will eventually timeout.
+                    # If a single error should stop all checks for this file, 'return' here.
+                    pass 
 
-            # Wait before the next check, unless it was the last check
-            if checks_done < self.stability_checks:
-                time.sleep(self.check_interval)
+                # Wait before the next check, unless it was the last check
+                if checks_done < self.stability_checks:
+                    time.sleep(self.check_interval)
 
-        # If loop finished without submitting
-        logger.warning(f"File {os.path.basename(source_file)} did not stabilize within {self.stability_checks} checks ({self.stability_checks * self.check_interval:.1f}s max wait). Skipping submission.")
+            # If loop finished without submitting (e.g. not stabilized)
+            logger.warning(f"File {os.path.basename(source_file)} did not stabilize within {self.stability_checks} checks ({self.stability_checks * self.check_interval:.1f}s max wait). Skipping submission.")
+            # 'submitted_to_pool' remains False, finally block will handle removal.
+
+        finally:
+            # This block executes if the try block is exited via return, an exception, or normal completion.
+            # If the file was not submitted to the pool for any reason, remove it from processing_files.
+            # If it was submitted, submitted_to_pool is True, and callbacks are responsible.
+            if not submitted_to_pool:
+                if source_file in self.processing_files:
+                    self.processing_files.remove(source_file)
+                    logger.debug(f"Removed {source_file} from processing_files set (was not submitted to pool or failed pre-submission).")
 
 
-    # --- MODIFIED: Use stability check ---
+    # --- MODIFIED: Use stability check and processing_files set ---
     def on_moved(self, event):
         logger.debug(f'Received moved event - {event.dest_path}')
+        dest_path = event.dest_path
         # Check if the destination path matches the final nfcapd pattern
         # Use the original regex from __init__
-        if self.regexes and re.match(self.regexes[0], event.dest_path):
-             self._check_stability_and_submit(event.dest_path)
+        if self.regexes and re.match(self.regexes[0], dest_path):
+            if dest_path in self.processing_files:
+                logger.debug(f"File {dest_path} is already being processed or checked (move event). Ignoring.")
+                return # Already handling this file
+            self.processing_files.add(dest_path)
+            logger.debug(f"Added {dest_path} to processing_files set (move event). Starting stability check.")
+            self._check_stability_and_submit(dest_path)
         else:
-            logger.debug(f"Ignoring moved event for non-matching file name: {event.dest_path}")
+            logger.debug(f"Ignoring moved event for non-matching file name: {dest_path}")
 
-    # --- MODIFIED: Use stability check ---
+    # --- MODIFIED: Use stability check and processing_files set ---
     def on_created(self, event):
         logger.debug(f'Received created event - {event.src_path}')
+        src_path = event.src_path
         # Check if the created path matches the final nfcapd pattern
-        if self.regexes and re.match(self.regexes[0], event.src_path):
-            self._check_stability_and_submit(event.src_path)
+        if self.regexes and re.match(self.regexes[0], src_path):
+            if src_path in self.processing_files:
+                logger.debug(f"File {src_path} is already being processed or checked (create event). Ignoring.")
+                return # Already handling this file
+            self.processing_files.add(src_path)
+            logger.debug(f"Added {src_path} to processing_files set (create event). Starting stability check.")
+            self._check_stability_and_submit(src_path)
         else:
-            logger.debug(f"Ignoring created event for non-matching file name: {event.src_path}")
+            logger.debug(f"Ignoring created event for non-matching file name: {src_path}")
 
 
     # For some reasons the watcher fails after a length of time with
@@ -553,7 +600,8 @@ def convert(src_file: str,
     except subprocess.CalledProcessError as e:
         logger.error(f"nfdump failed for {src_file} (Return code: {e.returncode})")
         logger.error(f"nfdump command: {' '.join(e.cmd)}")
-        logger.error(f"nfdump stderr: {e.stderr}")
+        if e.stderr: # Check if stderr has content
+            logger.error(f"nfdump stderr: {e.stderr}")
         # --- Removed temporary files on error ---
         if tmp_filename and os.path.exists(tmp_filename): os.remove(tmp_filename)
         return # Early exit
@@ -607,7 +655,7 @@ def convert(src_file: str,
         skip_rows = 0
         with open(tmp_filename) as fp:
             header = fp.readline()
-            if header.startswith('firstSeen'):
+            if header.startswith('firstSeen'): # More robust check for nfdump CSV header
                 skip_rows = 1
                 logger.debug("csv exported by nfdump still contains header line, skipping")
 
@@ -627,8 +675,9 @@ def convert(src_file: str,
                 if not config['use_fmt']:
                     try:
                         table = table.drop(drop_columns)
-                    except KeyError as ke:
-                        logger.error(ke)
+                    except KeyError as ke: # Catch if a column to drop is already missing
+                        logger.warning(f"KeyError while dropping columns (column might be missing): {ke}")
+
 
                 # --- Removed join with protostrings ---
                 # Convert pr value to a string as well
@@ -637,7 +686,7 @@ def convert(src_file: str,
                 # Append column with this flowsource's name
                 table = table.append_column(
                     'flowsrc',
-                    [[config['flowsrc']] * table.column('te').length()]) # TODO
+                    [[config['flowsrc']] * table.column('te').length()])
 
                 if not pqwriter:
                     pqwriter = pq.ParquetWriter(tmp_parquetfile, table.schema)
@@ -690,17 +739,21 @@ def convert(src_file: str,
             cmd.append("--query")
             cmd.append(f"INSERT INTO {config['ch_table']} FORMAT Parquet")
             try:
-                process = subprocess.run(cmd, env=new_env, stdin=f, capture_output=True, text=True, check=False) # Added capture
+                process = subprocess.run(cmd, env=new_env, stdin=f, capture_output=True, text=False, check=False) # text=False for binary stdin
+                # Decode stderr if it exists
+                stderr_output = process.stderr.decode('utf-8', errors='replace').strip() if process.stderr else ""
+                stdout_output = process.stdout.decode('utf-8', errors='replace').strip() if process.stdout else ""
+
                 if process.returncode != 0:
                     logger.error(f"clickhouse-client error during INSERT for {src_file} (Code: {process.returncode}):")
-                    logger.error(f"STDERR: {process.stderr.strip()}")
-                    if process.stdout.strip(): logger.error(f"STDOUT: {process.stdout.strip()}")
+                    if stderr_output: logger.error(f"STDERR: {stderr_output}")
+                    if stdout_output: logger.error(f"STDOUT: {stdout_output}")
                     # --- Removed temporary parquet file on error ---
                     if tmp_parquetfile and os.path.exists(tmp_parquetfile): os.remove(tmp_parquetfile)
                     return # Early exit
                 # Log warnings from stderr even on success
-                elif process.stderr.strip():
-                    logger.warning(f"clickhouse-client stderr on successful INSERT for {src_file}: {process.stderr.strip()}")
+                elif stderr_output:
+                    logger.warning(f"clickhouse-client stderr on successful INSERT for {src_file}: {stderr_output}")
 
 
             except Exception as e:
@@ -761,7 +814,7 @@ def main():
     if not args.c:
         if not args.b and not args.imports:
             parser.error("No basedir or imports provided. Provide either a basedir, imports or a configuration file")
-            exit(1)
+            exit(1) # Changed from sys.exit to exit for consistency
 
     watches = list()
 
@@ -770,7 +823,7 @@ def main():
     if args.l:
         logfile = args.l
 
-    flowsrc = '0'
+    flowsrc = '0' # Default flowsrc as string
     if args.f:
         flowsrc = args.f
 
@@ -781,54 +834,78 @@ def main():
     # Logger setup happens after potential config file read
     # logger = get_logger(logfile=logfile, debug=args.debug)
 
+    # Initialize logger early if not using config, or for config file path issues
+    # This ensures logger is available for early error messages like invalid basedir
+    if not args.c:
+        logger = get_logger(logfile=logfile, debug=args.debug)
+        logger.info(f"--- {program_name} v{VERSION} Starting (CLI mode) ---")
+
+
     if args.b and not os.path.isdir(args.b):
-        # Cannot use logger here yet as it might not be initialized
-        print(f"ERROR: Directory to watch ({args.b}) not found or not a directory")
+        # Use logger if initialized, otherwise print
+        if 'logger' in globals() and logger.hasHandlers():
+            logger.error(f"Directory to watch ({args.b}) not found or not a directory")
+        else:
+            print(f"ERROR: Directory to watch ({args.b}) not found or not a directory")
         exit(2)
 
-    if args.b:
+    if args.b: # This implies not using -c for this specific watch setup
         watches.append({'watchdir': args.b,
-                        'flowsrc': flowsrc,
+                        'flowsrc': flowsrc, # Use parsed flowsrc
                         'ch_host': args.host,
-                        'ch_secure': None, # False?
-                        'ch_verify': None, # False?
+                        'ch_secure': False, # CLI default
+                        'ch_verify': True,  # CLI default
                         'ch_user': args.user,
                         'ch_password': args.password,
-                        'ch_table': db_tbl,
-                        'ch_ttl': 365,
+                        'ch_table': db_tbl,  # Use parsed db_tbl
+                        'ch_ttl': 365,       # CLI default
                         'use_fmt': args.n,
-                        'temp_dir': None}) # Added temp_dir default for CLI case
+                        'temp_dir': None,    # CLI default
+                        'workers': workers, # Use global workers for CLI mode
+                        # Add stability defaults for CLI mode if not using config
+                        'stability_delay_seconds': 5,
+                        'stability_max_checks': 10,
+                        'stability_check_interval_seconds': 1.0
+                        })
 
     # See if we have a config file
     if args.c and os.path.isfile(args.c):
         config = configparser.ConfigParser()
         config.read(args.c)
         try:
-            logfile = config['DEFAULT']['logfile']
+            # Override logfile from CLI if specified in config DEFAULT
+            logfile_cfg = config.get('DEFAULT', 'logfile', fallback=logfile) # Use get with fallback
+            if logfile_cfg != logfile: # Update if different
+                logfile = logfile_cfg
+                # Re-initialize logger if logfile changed due to config
+                logger = get_logger(logfile=logfile, debug=args.debug)
         except KeyError:
-            pass # Keep logfile as None if not specified
+            pass # Keep logfile from CLI if not in DEFAULT or no DEFAULT section
 
-        # Initialize logger here (after config read, before potential error exits during config parse)
-        # Ensure logger is available for config parsing warnings/errors
-        logger = get_logger(logfile=logfile, debug=args.debug)
-        logger.info(f"--- {program_name} v{VERSION} Starting ---") # Log start after logger init
+        # Initialize/Re-initialize logger here (after config read, before potential error exits during config parse)
+        # This ensures logger uses config settings if available.
+        if 'logger' not in globals() or not logger.hasHandlers() or (logfile_cfg and logfile_cfg != logger.handlers[0].baseFilename if logger.handlers and isinstance(logger.handlers[0], logging.handlers.RotatingFileHandler) else False) :
+             logger = get_logger(logfile=logfile, debug=args.debug)
 
-        # Reset watches if using config file
+        logger.info(f"--- {program_name} v{VERSION} Starting (Config mode: {args.c}) ---")
+
+        # Reset watches if using config file, as CLI watches are not used then
         watches = []
         for section in config.sections():
+            if section == 'DEFAULT': continue # Skip DEFAULT section for watches
             try:
                 # Read config section into a dictionary
                 watch_config = dict(config[section])
-                # Add flowsrc identifier
+                # Add flowsrc identifier (section name)
                 watch_config['flowsrc'] = section
 
                 # --- Add stability check parameters from config ---
-                watch_config['stability_delay_seconds'] = config[section].getint('stability_delay_seconds', 5)
-                watch_config['stability_max_checks'] = config[section].getint('stability_max_checks', 10)
-                watch_config['stability_check_interval_seconds'] = config[section].getfloat('stability_check_interval_seconds', 1.0)
+                watch_config['stability_delay_seconds'] = config.getint(section, 'stability_delay_seconds', fallback=5)
+                watch_config['stability_max_checks'] = config.getint(section, 'stability_max_checks', fallback=10)
+                watch_config['stability_check_interval_seconds'] = config.getfloat(section, 'stability_check_interval_seconds', fallback=1.0)
 
                 # --- Read temp_dir from config ---
-                watch_config['temp_dir'] = config[section].get('temp_dir', None)
+                watch_config['temp_dir'] = config.get(section, 'temp_dir', fallback=None)
 
                 # Validate required keys
                 if 'watchdir' not in watch_config or not os.path.isdir(watch_config['watchdir']):
@@ -851,50 +928,57 @@ def main():
                         logger.info(f"Using custom temporary directory for section [{section}]: {temp_dir_path}")
 
 
-                # Set defaults for optional keys if they are missing
-                watch_config.setdefault('ch_host', None)
-                watch_config.setdefault('ch_user', None)
-                watch_config.setdefault('ch_password', None)
-                watch_config.setdefault('ch_ttl', 365)
-                watch_config.setdefault('workers', 1)
-                # Default use_fmt based on -n flag IF config is used but use_fmt isn't set in section
-                # This maintains original behavior where -n was global if no config file was used
-                # If config file *is* used, section['use_fmt'] takes precedence.
-                use_fmt_default = args.n
-                watch_config['use_fmt'] = config[section].getboolean('use_fmt', use_fmt_default)
+                # Set defaults for optional keys if they are missing, using config.get with fallback
+                watch_config['ch_host'] = config.get(section, 'ch_host', fallback=None)
+                watch_config['ch_user'] = config.get(section, 'ch_user', fallback=None)
+                watch_config['ch_password'] = config.get(section, 'ch_password', fallback=None)
+                watch_config['ch_ttl'] = config.getint(section, 'ch_ttl', fallback=365)
+                watch_config['workers'] = config.getint(section, 'workers', fallback=1) # Section specific workers
 
-                # Convert boolean/int types explicitly
-                watch_config['ch_secure'] = config[section].getboolean('ch_secure', False)
-                watch_config['ch_verify'] = config[section].getboolean('ch_verify', True) # Default True now
-                watch_config['ch_ttl'] = config[section].getint('ch_ttl', 365)
-                watch_config['workers'] = config[section].getint('workers', 1)
-                # watch_config['use_fmt'] already handled above with default logic
+                # use_fmt: config section > CLI -n > default (False)
+                use_fmt_default = args.n # default to CLI if not in config
+                watch_config['use_fmt'] = config.getboolean(section, 'use_fmt', fallback=use_fmt_default)
+
+                # Convert boolean/int types explicitly, using config.getboolean with fallback
+                watch_config['ch_secure'] = config.getboolean(section, 'ch_secure', fallback=False)
+                watch_config['ch_verify'] = config.getboolean(section, 'ch_verify', fallback=True)
 
                 watches.append(watch_config)
 
-            except KeyError as e:
-                logger.warning(f"Config Warning: Missing key '{e}' in section [{section}] of {args.c}")
+            except (KeyError, configparser.NoOptionError) as e: # Catch missing options as well
+                logger.warning(f"Config Warning: Missing or invalid key/option '{e}' in section [{section}] of {args.c}")
             except ValueError as e:
                  logger.warning(f"Config Warning: Invalid value in section [{section}] of {args.c}: {e}")
 
-        # Recalculate total workers from config file sections
-        workers = sum(w.get('workers', 1) for w in watches)
-        if workers <= 0: workers = 1 # Ensure at least one worker
+        # Recalculate total workers from config file sections if config is used
+        # If CLI workers were set, they are ignored if a config file is used.
+        # Each watch can have its own worker count, but the pool is global.
+        # We will use the 'workers' from the *first* watch config for the global pool,
+        # or sum them if that's the desired logic (current setup uses global args.j or first config).
+        # For simplicity with current Pool, let's use the workers from the first valid watch config, or global default.
+        if watches:
+            workers = watches[0].get('workers', workers) # Use workers from first config, else existing workers (from CLI or default)
+        # Or, if you intend to sum workers for a larger pool:
+        # workers = sum(w.get('workers', 1) for w in watches) if watches else workers
+        # Ensure at least one worker
+        if workers <= 0: workers = 1
 
-    # Initialize logger if not already done (i.e., no config file used)
-    if 'logger' not in globals() or not logger.hasHandlers(): # Check if logger needs init
+
+    # Initialize logger if not already done (e.g. no config file and no -b initially)
+    if 'logger' not in globals() or not logger.hasHandlers():
         logger = get_logger(logfile=logfile, debug=args.debug)
-        logger.info(f"--- {program_name} v{VERSION} Starting ---") # Log start after logger init
+        logger.info(f"--- {program_name} v{VERSION} Starting (Fallback logger init) ---")
 
     if len(watches) == 0 and not args.imports:
         logger.error("No directories to watch or files to import, exiting.")
         exit(1)
 
-    if args.imports and not args.f:
-        logger.error("A flowsrc needs to be specified when importing files")
+    # flowsrc is required for imports, db_tbl has a default.
+    if args.imports and not args.f: # Flowsrc from CLI
+        logger.error("A flowsrc ('-f') needs to be specified when importing files directly.")
         exit(1)
 
-    logger.info(f"Starting {workers} workers for conversion")
+    logger.info(f"Initializing worker pool with {workers} workers")
 
     pool = Pool(workers, init_worker)
 
@@ -903,110 +987,154 @@ def main():
         logger.info(f"Specified files to import into '{db_tbl}' with flowsrc='{flowsrc}':")
 
         # Create database and table if they do not already exist
-        config = {'ch_host': args.host,
-                  'ch_secure': False, # Not configurable via CLI for imports
-                  'ch_verify': True,  # Not configurable via CLI for imports
-                  'ch_user': args.user,
-                  'ch_password': args.password,
-                  'ch_table': db_tbl,
-                  'flowsrc': flowsrc,
-                  'ch_ttl': 365, # Not configurable via CLI for imports
-                  'use_fmt': args.n,
-                  'temp_dir': None} # Ensure temp_dir is None for imports via CLI
-        create_db_and_table(config) # Ensure table exists based on CLI args
+        # For imports, use CLI args for DB config
+        config_for_import = {'ch_host': args.host,
+                             'ch_secure': False, # Not configurable via CLI for imports
+                             'ch_verify': True,  # Not configurable via CLI for imports
+                             'ch_user': args.user,
+                             'ch_password': args.password,
+                             'ch_table': db_tbl, # db_tbl from CLI or default
+                             'flowsrc': flowsrc, # flowsrc from CLI
+                             'ch_ttl': 365,      # Not configurable via CLI for imports
+                             'use_fmt': args.n,  # From CLI
+                             'temp_dir': None,   # Ensure temp_dir is None for imports via CLI
+                             # Stability params aren't used for direct import, but add for completeness
+                             'stability_delay_seconds': 5,
+                             'stability_max_checks': 10,
+                             'stability_check_interval_seconds': 1.0
+                             }
+        create_db_and_table(config_for_import) # Ensure table exists based on CLI args
 
         # Filter for files matching the pattern *before* logging/counting
-        all_files = [str(f) for f in args.imports if f.is_file()]
-        import_files = [f for f in all_files if re.fullmatch(r'.*/nfcapd.\d{12}', f)]
-        skipped_files = len(all_files) - len(import_files)
-        if skipped_files > 0:
-            logger.warning(f"Skipped {skipped_files} files that did not match the 'nfcapd.YYYYMMDDHHMM' pattern.")
+        all_files_paths = [f for f in args.imports if f.is_file()] # Ensure Path objects are files
+        import_files_str = [str(f) for f in all_files_paths if re.fullmatch(r'.*/nfcapd.\d{12}', str(f))]
 
-        logger.info(pprint.pformat(import_files)) # Log only valid files
-        logger.info(f"{len(import_files)} files to import")
-        total_to_process = len(import_files) # Keep original count of valid files
+        skipped_files_count = len(all_files_paths) - len(import_files_str)
+        if skipped_files_count > 0:
+            logger.warning(f"Skipped {skipped_files_count} files that did not match the 'nfcapd.YYYYMMDDHHMM' pattern or were not files.")
+
+        logger.info(pprint.pformat(import_files_str)) # Log only valid files
+        logger.info(f"{len(import_files_str)} files to import")
+        total_to_process = len(import_files_str)
         processed_count = 0
         failed_count = 0
 
         if total_to_process == 0:
             logger.warning("No valid nfcapd files found in the import list.")
-            pool.close() # Close pool as no tasks will be submitted
+            pool.close()
             pool.join()
-            exit(0) # Exit cleanly if no files to process
+            exit(0)
 
-        def completed_callback(result):
-            nonlocal processed_count # Need nonlocal for assignment
+        # --- Define callbacks for import mode ---
+        # These need to be defined within main or passed the pool/counters if external
+        results_list = [] # To store async results if needed for detailed tracking
+
+        def import_completed_callback(result):
+            nonlocal processed_count, total_to_process, failed_count, import_files_str, pool, config_for_import
             if result:
-                 # Use .get() for safer access, provide defaults
                  src = result.get('src','?')
                  dur = result.get('total_duration', 0)
-                 logger.info(f"Completed: {src} in {dur:.2f}s")
+                 logger.info(f"Completed import: {src} in {dur:.2f}s")
             else:
-                 logger.warning("Worker completed but returned None (potential early failure).")
+                 logger.warning("Import worker completed but returned None (potential early failure).")
+                 # Note: if result is None, we don't know 'src', might need to pass it to callback if errors happen early in 'convert'
 
-            processed_count += 1 # Increment counter
-            remaining = total_to_process - processed_count
-            logger.info(f"{remaining} left to ingest ({processed_count}/{total_to_process}, {failed_count} failed)") # Adjusted log
+            processed_count += 1
+            remaining = total_to_process - processed_count # This is total, not remaining in list
+            logger.info(f"{len(import_files_str)} left in queue, {processed_count}/{total_to_process} processed, {failed_count} failed")
+
             if not sig_received:
-                if import_files: # Check if list is not empty
-                    imp = import_files.pop()
-                    pool.apply_async(convert, args=(imp, config, logger.level), # Pass loglevel
-                                      callback=completed_callback,
-                                      error_callback=error_callback)
-            else: logger.info("Signal received, not submitting new files for ingest")
+                if import_files_str: # Check if list is not empty
+                    imp = import_files_str.pop(0) # Process in order
+                    res = pool.apply_async(convert, args=(imp, config_for_import, logger.level),
+                                           callback=import_completed_callback,
+                                           error_callback=import_error_callback)
+                    results_list.append(res)
+            else:
+                logger.info("Signal received, not submitting new files for ingest (import mode).")
 
-        def error_callback(error):
-            nonlocal processed_count, failed_count # Need nonlocal
-            logger.error(f"Error from worker pool during import: {error}", exc_info=True) # Add traceback
+        def import_error_callback(error):
+            nonlocal processed_count, failed_count, total_to_process, import_files_str, pool, config_for_import
+            # The error object itself doesn't easily tell us *which* file failed if 'convert' fails very early.
+            # For more robust error tracking per file, convert might need to always return src or raise specific error.
+            logger.error(f"Error from worker pool during import: {error}", exc_info=True)
             failed_count += 1
-            processed_count += 1 # Increment counter even on error
+            processed_count += 1 # Count as processed (attempted)
             remaining = total_to_process - processed_count
-            logger.info(f"{remaining} left to ingest ({processed_count}/{total_to_process}, {failed_count} failed)") # Adjusted log
-            if not sig_received:
-                if import_files: # Check if list is not empty
-                    imp = import_files.pop()
-                    pool.apply_async(convert, args=(imp, config, logger.level), # Pass loglevel
-                                      callback=completed_callback,
-                                      error_callback=error_callback)
-            else: logger.info("Signal received, not submitting new files for ingest")
+            logger.info(f"{len(import_files_str)} left in queue, {processed_count}/{total_to_process} processed, {failed_count} failed")
 
-        init_sub_nr = min(workers, len(import_files)) # Use min() correctly
+            if not sig_received:
+                if import_files_str:
+                    imp = import_files_str.pop(0) # Process in order
+                    res = pool.apply_async(convert, args=(imp, config_for_import, logger.level),
+                                           callback=import_completed_callback,
+                                           error_callback=import_error_callback)
+                    results_list.append(res)
+            else:
+                logger.info("Signal received, not submitting new files for ingest (import mode).")
+        # --- End of callback definitions for import mode ---
+
+
+        init_sub_nr = min(workers, len(import_files_str))
         logger.info(f"Submitting initial {init_sub_nr} import tasks...")
-        for i in range(0, init_sub_nr):
-            if import_files: # Check list before pop
-                f = import_files.pop()
-                pool.apply_async(convert, args=(f, config, logger.level), # Pass loglevel
-                                 callback=completed_callback,
-                                 error_callback=error_callback)
+        for _ in range(init_sub_nr):
+            if import_files_str: # Check list before pop
+                f = import_files_str.pop(0) # Process in order
+                res = pool.apply_async(convert, args=(f, config_for_import, logger.level),
+                                 callback=import_completed_callback,
+                                 error_callback=import_error_callback)
+                results_list.append(res)
 
         try:
-            # Corrected wait loop logic
             while processed_count < total_to_process and not sig_received:
                 # logger.debug(f"Waiting for imports... Processed: {processed_count}/{total_to_process}")
-                time.sleep(2) # Check status periodically
+                # Check if all submitted tasks are done; this can be more complex
+                # For now, relying on callbacks to submit new tasks and counter.
+                time.sleep(2)
+                # An alternative way to wait for tasks in the pool:
+                # for res_obj in results_list:
+                #    if not res_obj.ready():
+                #        res_obj.wait(timeout=1) # Wait briefly
+                # results_list = [r for r in results_list if not r.ready()] # Keep only pending
 
+        except KeyboardInterrupt: # Already handled by signal_handler, but good for direct Ctrl+C
+            logger.info("KeyboardInterrupt during import wait loop.")
+            sig_received = True # Ensure flag is set
         finally:
             logger.info("Import loop finished or interrupted. Closing pool.")
             pool.close()
             pool.join()
-            logger.info(f"Import finished. Processed: {processed_count}, Failed: {failed_count}")
+            logger.info(f"Import finished. Total attempted: {processed_count}, Succeeded: {processed_count - failed_count}, Failed: {failed_count}")
 
     else:
         # no imports specified on the command line, so setting up watches
         observer = Observer()
-        for watch in watches:
-            # Pass the specific config dictionary for this watch
-            create_db_and_table(watch)
-            event_handler = Handler(pool, watch)
-            observer.schedule(event_handler, watch['watchdir'], recursive=True)
-            logger.info(f"Starting watch on {watch['watchdir']}, with flowsrc='{watch['flowsrc']}'")
+        for watch_idx, watch_conf in enumerate(watches):
+            # Each watch_conf is a dictionary from the 'watches' list
+            # The 'config' parameter for Handler and create_db_and_table is this specific watch_conf
+            logger.info(f"Setting up watch #{watch_idx + 1} for directory: {watch_conf['watchdir']}")
+            create_db_and_table(watch_conf) # Pass the specific config for this watch
+            
+            # Ensure stability parameters are present in watch_conf for the Handler
+            # Defaults are already set when parsing config or CLI, but good to be explicit if needed
+            watch_conf.setdefault('stability_delay_seconds', 5)
+            watch_conf.setdefault('stability_max_checks', 10)
+            watch_conf.setdefault('stability_check_interval_seconds', 1.0)
+
+            event_handler = Handler(pool, watch_conf) # Pass the specific config
+            observer.schedule(event_handler, watch_conf['watchdir'], recursive=True)
+            logger.info(f"Watching {watch_conf['watchdir']} (flowsrc='{watch_conf['flowsrc']}') for table '{watch_conf['ch_table']}'")
+
 
         observer.start()
         try:
             while not sig_received:
                 time.sleep(1)
+        except KeyboardInterrupt: # Already handled by signal_handler
+            logger.info("KeyboardInterrupt during observer loop.")
+            sig_received = True # Ensure flag is set
         finally:
-            logger.info("Stopping observer and closing pool...") # Combine messages
+            logger.info("Stopping observer and closing pool (watch mode)...")
             observer.stop()
             observer.join()
             pool.close()

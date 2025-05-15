@@ -355,6 +355,13 @@ Below are some example queries to get started. These assume you are using the re
 
 ``` select * from flows where ts>'2024-01-01' and da in ('1.2.3.4', '10.11.12.13') and dp=100;```
 
+*Soft deletion of selected rows from a partition*
+
+``` DELETE FROM nfdump.flows IN PARTITION '20241119' WHERE ts <= toDateTime('2024-11-19 23:30:00');```
+
+*Deletion of duplicates, e.g. when re-inserting data.*
+
+``` OPTIMIZE TABLE nfdump.flows PARTITION '20241119' DEDUPLICATE;```
 
 ## Utils instructions
 
