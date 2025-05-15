@@ -1429,8 +1429,7 @@
           "fieldConfig": {
             "defaults": {
               "color": {
-                "mode": "thresholds",
-                "seriesBy": "last"
+                "mode": "thresholds"
               },
               "custom": {
                 "axisBorderShow": false,
@@ -1440,16 +1439,16 @@
                 "axisPlacement": "auto",
                 "barAlignment": 0,
                 "barWidthFactor": 0.6,
-                "drawStyle": "line",
+                "drawStyle": "bars",
                 "fillOpacity": 0,
-                "gradientMode": "scheme",
+                "gradientMode": "hue",
                 "hideFrom": {
                   "legend": false,
                   "tooltip": false,
                   "viz": false
                 },
                 "insertNulls": false,
-                "lineInterpolation": "linear",
+                "lineInterpolation": "stepBefore",
                 "lineStyle": {
                   "fill": "solid"
                 },
@@ -1468,6 +1467,7 @@
                   "mode": "off"
                 }
               },
+              "fieldMinMax": false,
               "mappings": [],
               "thresholds": {
                 "mode": "absolute",
@@ -1480,7 +1480,8 @@
                     "value": 100000
                   }
                 ]
-              }
+              },
+              "unit": "locale"
             },
             "overrides": []
           },
@@ -1488,13 +1489,16 @@
             "h": 13,
             "w": 12,
             "x": 0,
-            "y": 78
+            "y": 21
           },
-          "id": 21,
+          "id": 52,
           "options": {
             "legend": {
-              "calcs": [],
-              "displayMode": "list",
+              "calcs": [
+                "min",
+                "max"
+              ],
+              "displayMode": "table",
               "placement": "bottom",
               "showLegend": true
             },
@@ -1508,7 +1512,7 @@
           "targets": [
             {
               "editorType": "sql",
-              "format": 0,
+              "format": 1,
               "meta": {
                 "builderOptions": {
                   "columns": [],
@@ -1520,13 +1524,13 @@
                 }
               },
               "pluginVersion": "4.8.2",
-              "queryType": "timeseries",
-              "rawSql": "\nSELECT\n    $__timeInterval(ts) AS time,\n    count() AS row_count\nFROM\n    ${database}.${table}\nWHERE\n    $__timeFilter(ts)\nGROUP BY\n    time\nORDER BY\n    time ASC;",
+              "queryType": "table",
+              "rawSql": "WITH\n    toDate(parseDateTimeBestEffort('${date_part}')) AS target_date_from_var,\n    toStartOfDay(target_date_from_var) AS day_start,\n    toStartOfDay(target_date_from_var + INTERVAL 1 DAY) AS day_end\nSELECT\n    $__timeInterval(ts) AS time,\n    count() AS row_count\nFROM\n    ${database}.${table}\nWHERE\n    ts >= day_start\n    AND ts < day_end\nGROUP BY\n    time\nORDER BY\n    time ASC;",
               "refId": "A"
             }
           ],
           "timeFrom": "24h",
-          "title": "Flows per time",
+          "title": "Flows per minute in the part",
           "type": "timeseries"
         },
         {
@@ -1627,7 +1631,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 78
+            "y": 21
           },
           "id": 50,
           "options": {
@@ -1717,7 +1721,7 @@
             "h": 5,
             "w": 12,
             "x": 12,
-            "y": 86
+            "y": 29
           },
           "id": 47,
           "options": {
@@ -1822,10 +1826,10 @@
             "overrides": []
           },
           "gridPos": {
-            "h": 7,
+            "h": 18,
             "w": 2,
             "x": 0,
-            "y": 12
+            "y": 430
           },
           "id": 40,
           "maxPerRow": 6,
@@ -1836,7 +1840,7 @@
             "browserTabNamePattern": "",
             "collapsedByDefault": false,
             "customValue": false,
-            "displayMode": "minimize",
+            "displayMode": "table",
             "emptyValue": false,
             "favorites": {
               "enabled": false,
@@ -1898,92 +1902,6 @@
                 "lineWidth": 0,
                 "spanNulls": false
               },
-              "mappings": [],
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green"
-                  },
-                  {
-                    "color": "red",
-                    "value": 1
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "gridPos": {
-            "h": 7,
-            "w": 22,
-            "x": 2,
-            "y": 12
-          },
-          "id": 41,
-          "options": {
-            "alignValue": "center",
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom",
-              "showLegend": false
-            },
-            "mergeValues": true,
-            "rowHeight": 0.95,
-            "showValue": "never",
-            "tooltip": {
-              "hideZeros": false,
-              "mode": "multi",
-              "sort": "none"
-            }
-          },
-          "pluginVersion": "11.6.1",
-          "targets": [
-            {
-              "editorType": "sql",
-              "format": 1,
-              "meta": {
-                "builderOptions": {
-                  "columns": [],
-                  "database": "",
-                  "limit": 1000,
-                  "mode": "list",
-                  "queryType": "table",
-                  "table": ""
-                }
-              },
-              "pluginVersion": "4.8.2",
-              "queryType": "table",
-              "rawSql": "WITH\n    toDate(parseDateTimeBestEffort('${date_part}')) AS target_date,\n    toStartOfDay(target_date) AS day_start,\n    toStartOfDay(target_date + INTERVAL 1 DAY) AS day_end,\n\n    arrayJoin(\n        arrayMap(\n            x -> dateAdd(minute, x, day_start),\n            range(1440)\n        )\n    ) AS minute_timestamp,\n\n\n    (\n        SELECT\n            groupUniqArray(toStartOfMinute(ts))\n        FROM ${database}.${table}\n        WHERE\n            toDate(ts) = target_date\n            AND ts >= day_start AND ts < day_end\n    ) AS existing_minutes_array\n\nSELECT\n    minute_timestamp AS time,\n    if(has(existing_minutes_array, minute_timestamp), 0, 1) AS data_exists_flag\nFROM\n    system.one\nORDER BY\n    time ASC;",
-              "refId": "A"
-            }
-          ],
-          "timeFrom": "24h",
-          "title": "Skips of minutes",
-          "type": "state-timeline"
-        },
-        {
-          "datasource": {
-            "type": "grafana-clickhouse-datasource",
-            "uid": "PDEE91DDB90597936"
-          },
-          "fieldConfig": {
-            "defaults": {
-              "color": {
-                "mode": "continuous-GrYlRd"
-              },
-              "custom": {
-                "axisPlacement": "auto",
-                "fillOpacity": 70,
-                "hideFrom": {
-                  "legend": false,
-                  "tooltip": false,
-                  "viz": false
-                },
-                "insertNulls": false,
-                "lineWidth": 0,
-                "spanNulls": false
-              },
               "mappings": [
                 {
                   "options": {
@@ -2022,12 +1940,12 @@
             "overrides": []
           },
           "gridPos": {
-            "h": 7,
+            "h": 8,
             "w": 22,
             "x": 2,
-            "y": 53
+            "y": 430
           },
-          "id": 42,
+          "id": 51,
           "options": {
             "alignValue": "center",
             "legend": {
@@ -2061,8 +1979,31 @@
               },
               "pluginVersion": "4.8.2",
               "queryType": "table",
-              "rawSql": "WITH\n    toDate(parseDateTimeBestEffort('${date_part}')) AS target_date,\n    toStartOfDay(target_date) AS day_start,\n    toStartOfDay(target_date + INTERVAL 1 DAY) AS day_end,\n    all_possible_minutes AS (\n        SELECT\n            dateAdd(minute, number, day_start) AS minute_timestamp\n        FROM\n            numbers(1440)\n    ),\n    existing_minute_counts AS (\n        SELECT\n            toStartOfMinute(ts) AS minute_ts,\n            count() AS actual_row_count\n        FROM ${database}.${table}\n        WHERE\n            toDate(ts) = target_date\n            AND ts >= day_start AND ts < day_end\n        GROUP BY\n            minute_ts\n    )\n\nSELECT\n    apm.minute_timestamp AS time,\n    multiIf(\n        COALESCE(emc.actual_row_count, -1) = -1, 0,  \n        COALESCE(emc.actual_row_count, -1) < 10000, 1, \n        2\n    ) AS data_status_flag\nFROM\n    all_possible_minutes apm\nLEFT JOIN\n    existing_minute_counts emc ON apm.minute_timestamp = emc.minute_ts\nORDER BY\n    apm.minute_timestamp ASC;",
+              "rawSql": "WITH\n    toDate(parseDateTimeBestEffort('${date_part}')) AS target_date,\n    toStartOfDay(target_date) AS day_start,\n    toStartOfDay(target_date + INTERVAL 1 DAY) AS day_end,\n    all_possible_minutes AS (\n        SELECT\n            dateAdd(minute, number, day_start) AS minute_timestamp\n        FROM\n            numbers(1440)\n    ),\n    existing_minute_counts AS (\n        SELECT\n            toStartOfMinute(ts) AS minute_ts,\n            count() AS actual_row_count\n        FROM ${database}.${table}\n        WHERE\n            toDate(ts) = target_date\n            AND ts >= day_start AND ts < day_end\n        GROUP BY\n            minute_ts\n    )\n\nSELECT\n    apm.minute_timestamp AS time,\n    multiIf(\n        COALESCE(emc.actual_row_count, -1) = -1, 0,  \n        COALESCE(emc.actual_row_count, -1) < 10000, 1, \n        2\n    ) AS Few_minutes_per_line\nFROM\n    all_possible_minutes apm\nLEFT JOIN\n    existing_minute_counts emc ON apm.minute_timestamp = emc.minute_ts\nORDER BY\n    apm.minute_timestamp ASC;",
               "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "hide": false,
+              "meta": {
+                "builderOptions": {
+                  "columns": [],
+                  "database": "",
+                  "limit": 1000,
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "WITH\n    toDate(parseDateTimeBestEffort('${date_part}')) AS target_date,\n    toStartOfDay(target_date) AS day_start,\n    toStartOfDay(target_date + INTERVAL 1 DAY) AS day_end,\n\n    arrayJoin(\n        arrayMap(\n            x -> dateAdd(minute, x, day_start),\n            range(1440)\n        )\n    ) AS minute_timestamp,\n\n\n    (\n        SELECT\n            groupUniqArray(toStartOfMinute(ts))\n        FROM ${database}.${table}\n        WHERE\n            toDate(ts) = target_date\n            AND ts >= day_start AND ts < day_end\n    ) AS existing_minutes_array\n\nSELECT\n    minute_timestamp AS time,\n    if(has(existing_minutes_array, minute_timestamp), 2, 0) AS Missed_minutes\nFROM\n    system.one\nORDER BY\n    time ASC;",
+              "refId": "B"
             }
           ],
           "title": "Few lines in minutes",
@@ -2076,8 +2017,7 @@
           "fieldConfig": {
             "defaults": {
               "color": {
-                "mode": "thresholds",
-                "seriesBy": "last"
+                "mode": "thresholds"
               },
               "custom": {
                 "axisBorderShow": false,
@@ -2085,18 +2025,19 @@
                 "axisColorMode": "text",
                 "axisLabel": "",
                 "axisPlacement": "auto",
+                "axisWidth": 150,
                 "barAlignment": 0,
                 "barWidthFactor": 0.6,
-                "drawStyle": "line",
+                "drawStyle": "bars",
                 "fillOpacity": 0,
-                "gradientMode": "scheme",
+                "gradientMode": "hue",
                 "hideFrom": {
                   "legend": false,
                   "tooltip": false,
                   "viz": false
                 },
                 "insertNulls": false,
-                "lineInterpolation": "linear",
+                "lineInterpolation": "stepBefore",
                 "lineStyle": {
                   "fill": "solid"
                 },
@@ -2115,6 +2056,7 @@
                   "mode": "off"
                 }
               },
+              "fieldMinMax": false,
               "mappings": [],
               "thresholds": {
                 "mode": "absolute",
@@ -2127,21 +2069,25 @@
                     "value": 100000
                   }
                 ]
-              }
+              },
+              "unit": "locale"
             },
             "overrides": []
           },
           "gridPos": {
-            "h": 9,
+            "h": 10,
             "w": 22,
             "x": 2,
-            "y": 60
+            "y": 438
           },
           "id": 44,
           "options": {
             "legend": {
-              "calcs": [],
-              "displayMode": "list",
+              "calcs": [
+                "min",
+                "max"
+              ],
+              "displayMode": "table",
               "placement": "bottom",
               "showLegend": true
             },
@@ -2155,7 +2101,7 @@
           "targets": [
             {
               "editorType": "sql",
-              "format": 0,
+              "format": 1,
               "meta": {
                 "builderOptions": {
                   "columns": [],
@@ -2167,7 +2113,7 @@
                 }
               },
               "pluginVersion": "4.8.2",
-              "queryType": "timeseries",
+              "queryType": "table",
               "rawSql": "WITH\n    toDate(parseDateTimeBestEffort('${date_part}')) AS target_date_from_var,\n    toStartOfDay(target_date_from_var) AS day_start,\n    toStartOfDay(target_date_from_var + INTERVAL 1 DAY) AS day_end\nSELECT\n    $__timeInterval(ts) AS time,\n    count() AS row_count\nFROM\n    ${database}.${table}\nWHERE\n    ts >= day_start\n    AND ts < day_end\nGROUP BY\n    time\nORDER BY\n    time ASC;",
               "refId": "A"
             }
@@ -2203,7 +2149,7 @@
             "h": 21,
             "w": 12,
             "x": 0,
-            "y": 764
+            "y": 222
           },
           "id": 34,
           "options": {
@@ -2291,7 +2237,7 @@
             "h": 21,
             "w": 12,
             "x": 12,
-            "y": 764
+            "y": 222
           },
           "id": 35,
           "options": {
@@ -2412,7 +2358,7 @@
             "h": 17,
             "w": 5,
             "x": 0,
-            "y": 14
+            "y": 392
           },
           "id": 38,
           "options": {
@@ -2511,7 +2457,7 @@
             "h": 17,
             "w": 19,
             "x": 5,
-            "y": 14
+            "y": 392
           },
           "id": 39,
           "interval": "3m",
@@ -2642,7 +2588,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 1465
+            "y": 224
           },
           "id": 19,
           "interval": "5m",
@@ -2794,7 +2740,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 1764
+            "y": 242
           },
           "id": 28,
           "interval": "5m",
@@ -2940,7 +2886,7 @@
             "h": 17,
             "w": 12,
             "x": 0,
-            "y": 2026
+            "y": 260
           },
           "id": 10,
           "options": {
@@ -3058,7 +3004,7 @@
             "h": 17,
             "w": 12,
             "x": 12,
-            "y": 2026
+            "y": 260
           },
           "id": 11,
           "options": {
@@ -3171,7 +3117,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 1350
+            "y": 1957
           },
           "id": 30,
           "interval": "5m",
@@ -3377,7 +3323,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 1909
+            "y": 2516
           },
           "id": 6,
           "interval": "3m",
@@ -3512,7 +3458,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 1909
+            "y": 2516
           },
           "id": 2,
           "interval": "5m",
@@ -3682,7 +3628,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 1954
+            "y": 2561
           },
           "id": 5,
           "interval": "5m",
@@ -3806,7 +3752,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 1954
+            "y": 2561
           },
           "id": 8,
           "interval": "1m",
@@ -3929,7 +3875,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 1963
+            "y": 2570
           },
           "id": 18,
           "interval": "1m",
@@ -4024,7 +3970,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 1911
+            "y": 2518
           },
           "id": 3,
           "options": {
@@ -4168,7 +4114,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 1911
+            "y": 2518
           },
           "id": 4,
           "options": {
@@ -4314,7 +4260,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 1920
+            "y": 2527
           },
           "id": 7,
           "interval": "1m",
@@ -4460,7 +4406,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 1920
+            "y": 2527
           },
           "id": 9,
           "interval": "1m",
@@ -4683,7 +4629,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 1929
+            "y": 2536
           },
           "id": 12,
           "interval": "1m",
@@ -4910,7 +4856,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 1929
+            "y": 2536
           },
           "id": 17,
           "interval": "1m",
@@ -5053,7 +4999,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 1938
+            "y": 2545
           },
           "id": 23,
           "interval": "1m",
@@ -5210,7 +5156,7 @@
             "h": 16,
             "w": 16,
             "x": 0,
-            "y": 1353
+            "y": 1960
           },
           "id": 32,
           "options": {
@@ -5401,7 +5347,7 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 773
+            "y": 1380
           },
           "id": 24,
           "options": {
@@ -6855,5 +6801,5 @@
   "timezone": "browser",
   "title": "Netflow Clickhouse",
   "uid": "dejyks7mu87wga",
-  "version": 24
+  "version": 27
 }
