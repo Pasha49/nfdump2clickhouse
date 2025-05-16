@@ -13,9 +13,8 @@ import shutil
 import tempfile
 import subprocess
 
-import pyarrow as pa
-import pyarrow.csv
-import pyarrow.parquet as pq
+import polars as pl 
+from polars.exceptions import PolarsError # Corrected import
 
 from watchdog.observers import Observer
 from watchdog.events import RegexMatchingEventHandler
@@ -28,7 +27,7 @@ from pathlib import Path
 import re
 
 program_name = os.path.basename(__file__)
-VERSION = "0.2.9"
+VERSION = "0.2.9" 
 logger = logging.getLogger(program_name)
 
 sig_received = False
@@ -55,7 +54,7 @@ class Handler(RegexMatchingEventHandler):
         self.stability_delay = int(config.get('stability_delay_seconds', 5))
         self.stability_checks = int(config.get('stability_max_checks', 10))
         self.check_interval = float(config.get('stability_check_interval_seconds', 1.0))
-        
+
         # Set to keep track of files currently being processed or checked for stability
         self.processing_files = set()
 
@@ -70,7 +69,7 @@ class Handler(RegexMatchingEventHandler):
         else:
             # Log if the callback receives None, indicating potential early failure in 'convert'
             logger.warning(f"Completed callback received None result for {original_source_file}.")
-        
+
         # Remove from processing set
         if original_source_file in self.processing_files:
             self.processing_files.remove(original_source_file)
@@ -84,7 +83,7 @@ class Handler(RegexMatchingEventHandler):
     # Modified callback to accept original_source_file
     def error_callback(self, error, original_source_file):
         logger.error(f"Error from worker pool for {original_source_file}: {error}", exc_info=True) # Log traceback if possible
-        
+
         # Remove from processing set
         if original_source_file in self.processing_files:
             self.processing_files.remove(original_source_file)
@@ -149,7 +148,7 @@ class Handler(RegexMatchingEventHandler):
                     # Allow loop to continue for more checks if desired, or return to stop trying for this file
                     # For now, we let it try more checks, but if it fails consistently, it will eventually timeout.
                     # If a single error should stop all checks for this file, 'return' here.
-                    pass 
+                    pass
 
                 # Wait before the next check, unless it was the last check
                 if checks_done < self.stability_checks:
@@ -535,15 +534,16 @@ def init_worker():
 # ------------------------------------------------------------------------------
 def convert(src_file: str,
             config,
-            loglevel=logging.INFO,
+            loglevel=logging.INFO, 
             store_copy_dir: str=None):
+    """
+    Converts an nfcapd file to CSV using nfdump, then lazily processes the CSV to Parquet
+    using Polars (scan_csv + sink_parquet), and finally ingests the Parquet file into ClickHouse.
+    For detailed Polars internal debugging, set POLARS_VERBOSE=1 environment variable.
+    """
+    start_total = time.time()
+    polars_processing_start_time = 0 
 
-    start_total = time.time() # Capture start time for total duration
-
-    # Max size of chunk to read at a time
-    block_size = 2 * 1024 * 1024
-
-    # The default fields (order) present in the nfcapd files
     nf_fields = ['ts', 'te', 'td', 'sa', 'da', 'sp', 'dp', 'pr',
                  'fwd', 'stos', 'ipkt', 'ibyt', 'opkt', 'obyt', 'in',
                  'out', 'dtos', 'dir',
@@ -552,248 +552,296 @@ def convert(src_file: str,
                  'mpls6', 'mpls7', 'mpls8', 'mpls9', 'mpls10', 'cl',
                  'sl', 'al', 'nsa', 'eng', 'exid', 'tr']
     fmt_str = "csv:%ts,%te,%sa,%da,%sp,%dp,%pr,%ipkt,%ibyt,%nsa,%in,%out,%exp"
-    # The default fields that should be carried over to the parquet file
-    # exid == exporter id
-    parquet_fields = ['ts', 'te', 'sa', 'da', 'sp', 'dp', 'pr',
-                      'ipkt', 'ibyt', 'nsa', 'in', 'out', 'exid']
+    
+    parquet_fields_target = ['ts', 'te', 'sa', 'da', 'sp', 'dp', 'pr',
+                             'ipkt', 'ibyt', 'nsa', 'in', 'out', 'exid', 'flowsrc'] 
+    
+    csv_fields_if_fmt = ['ts', 'te', 'sa', 'da', 'sp', 'dp', 'pr',
+                         'ipkt', 'ibyt', 'nsa', 'in', 'out', 'exp']
 
-    info_return = {
-        'src': src_file,
-    }
+    info_return = {'src': src_file}
+    drop_columns_candidates = set(nf_fields) - set(parquet_fields_target)
+    if 'exp' in csv_fields_if_fmt: 
+        drop_columns_candidates.discard('exp')
+    drop_columns = list(drop_columns_candidates)
 
-    drop_columns = [a for a in nf_fields if a not in parquet_fields]
 
-    logger = logging.getLogger(program_name)
-    logger.setLevel(loglevel)
+    logger_local = logging.getLogger(program_name)
 
     if not os.path.isfile(src_file):
         raise FileNotFoundError(src_file)
 
-    logger.info(f'converting {src_file}')
-    start = time.time()
+    logger_local.info(f'converting {src_file}')
+    nfdump_to_csv_start_time = time.time()
 
-    # --- Use custom temp directory if specified in config ---
-    custom_temp_dir = config.get('temp_dir') # Get temp_dir path from config, defaults to None
-
-    # Create a temp file for the intermediate CSV, using custom dir if provided
-    # Use try-except to handle potential errors during temp file creation
+    custom_temp_dir = config.get('temp_dir')
     tmp_filename = None
     tmp_parquetfile = None
-    try:
-        tmp_file_csv, tmp_filename = tempfile.mkstemp(dir=custom_temp_dir)
-        os.close(tmp_file_csv)
-        logger.debug(f"Created temporary CSV file: {tmp_filename}")
-    except Exception as e:
-        logger.error(f"Failed to create temporary CSV file in '{custom_temp_dir or 'default temp'}': {e}", exc_info=True)
-        return # Cannot proceed without temp file
 
-    # Ensure timestamps stay in UTC rather than converted to local TZ
+    try:
+        tmp_file_csv, tmp_filename = tempfile.mkstemp(dir=custom_temp_dir, suffix=".csv")
+        os.close(tmp_file_csv)
+        logger_local.debug(f"Created temporary CSV file: {tmp_filename}")
+    except Exception as e:
+        logger_local.error(f"Failed to create temporary CSV file in '{custom_temp_dir or 'default temp'}': {e}", exc_info=True)
+        return
+
     new_env = dict(os.environ)
     new_env['TZ'] = 'UTC'
 
     try:
-        with open(tmp_filename, 'a', encoding='utf-8') as f:
+        with open(tmp_filename, 'w', encoding='utf-8') as f: 
+            nfdump_cmd = ['nfdump', '-r', src_file, '-q']
             if config['use_fmt']:
-                subprocess.run(['nfdump', '-r', src_file, '-o', fmt_str, '-q'], stdout=f, env=new_env, check=True) # Added check=True
+                nfdump_cmd.extend(['-o', fmt_str])
             else:
-                subprocess.run(['nfdump', '-r', src_file, '-o', 'csv', '-q'], stdout=f, env=new_env, check=True) # Added check=True
-    except subprocess.CalledProcessError as e:
-        logger.error(f"nfdump failed for {src_file} (Return code: {e.returncode})")
-        logger.error(f"nfdump command: {' '.join(e.cmd)}")
-        if e.stderr: # Check if stderr has content
-            logger.error(f"nfdump stderr: {e.stderr}")
-        # --- Removed temporary files on error ---
-        if tmp_filename and os.path.exists(tmp_filename): os.remove(tmp_filename)
-        return # Early exit
-    except Exception as e:
-        logger.error(f'Error running nfdump for {src_file} : {e}', exc_info=True)
-        # --- Removed temporary files on error ---
-        if tmp_filename and os.path.exists(tmp_filename): os.remove(tmp_filename)
-        return # Early exit
+                nfdump_cmd.extend(['-o', 'csv'])
+            
+            logger_local.debug(f"Running nfdump: {' '.join(nfdump_cmd)}")
+            subprocess.run(nfdump_cmd, stdout=f, env=new_env, check=True)
 
-    duration = time.time() - start
-    info_return['toCSV'] = duration
-    logger.debug(f"{src_file} to CSV in {duration:.2f}s")
+    except subprocess.CalledProcessError as e:
+        logger_local.error(f"nfdump failed for {src_file} (Return code: {e.returncode})")
+        logger_local.error(f"nfdump command: {' '.join(e.cmd)}")
+        stderr_content = e.stderr.decode('utf-8', errors='replace').strip() if e.stderr else "No stderr"
+        logger_local.error(f"nfdump stderr: {stderr_content}")
+        if tmp_filename and os.path.exists(tmp_filename): os.remove(tmp_filename)
+        return
+    except Exception as e:
+        logger_local.error(f'Error running nfdump for {src_file} : {e}', exc_info=True)
+        if tmp_filename and os.path.exists(tmp_filename): os.remove(tmp_filename)
+        return
+
+    info_return['toCSV'] = time.time() - nfdump_to_csv_start_time
+    logger_local.debug(f"{src_file} to CSV in {info_return['toCSV']:.2f}s")
 
     if store_copy_dir:
         try:
             dest_csv = f"{store_copy_dir}/{os.path.basename(src_file)}.csv"
-            logger.debug(f"storing copy of temp CSV file in {dest_csv}")
+            logger_local.debug(f"storing copy of temp CSV file in {dest_csv}")
             shutil.copyfile(tmp_filename, dest_csv)
         except Exception as e:
-             logger.warning(f"Could not copy temp CSV to {store_copy_dir}: {e}")
+             logger_local.warning(f"Could not copy temp CSV to {store_copy_dir}: {e}")
 
-
-    # Create a temp file for the parquet file, using custom dir if provided
     try:
-        tmp_file_pq, tmp_parquetfile = tempfile.mkstemp(dir=custom_temp_dir)
+        tmp_file_pq, tmp_parquetfile = tempfile.mkstemp(dir=custom_temp_dir, suffix=".parquet")
         os.close(tmp_file_pq)
-        logger.debug(f"Created temporary Parquet file: {tmp_parquetfile}")
+        logger_local.debug(f"Created temporary Parquet file: {tmp_parquetfile}")
     except Exception as e:
-        logger.error(f"Failed to create temporary Parquet file in '{custom_temp_dir or 'default temp'}': {e}", exc_info=True)
-        # --- Removed temporary CSV file on error ---
+        logger_local.error(f"Failed to create temporary Parquet file in '{custom_temp_dir or 'default temp'}': {e}", exc_info=True)
         if tmp_filename and os.path.exists(tmp_filename): os.remove(tmp_filename)
-        return # Cannot proceed
+        return
 
-    start = time.time()
-    pqwriter = None
-
-    # --- Removed protostrings table creation ---
-    # Create a table with all protocols as strings to use for creating a string column
-    # of the protocol value by doing a join of the flows and protostrings table
-    # protostrings = pa.table({
-    #     'pr': [i for i in range(len(IP_PROTO_STR))],
-    #     'prs': IP_PROTO_STR,
-    # })
+    polars_processing_start_time = time.time()
+    current_step_time = time.time()
 
     try:
-        # Version 1.75-release of nfdump still outputs a header line when using -q option
-        # This messes up the conversion to parquet since every column is then assumed to be a string
-        # quick fix is to set skip_rows to 1 (rather than default 0)
-
-        # read first line to determine if it is a header line
+        logger_local.debug(f"Polars: Preparing to convert CSV {tmp_filename} to Parquet {tmp_parquetfile} using scan_csv and sink_parquet.")
         skip_rows = 0
-        with open(tmp_filename) as fp:
-            header = fp.readline()
-            if header.startswith('firstSeen'): # More robust check for nfdump CSV header
+        with open(tmp_filename, 'r', encoding='utf-8') as fp:
+            header_line = fp.readline().strip()
+            if header_line.startswith('ts,te,td') or header_line.startswith('firstSeen'):
                 skip_rows = 1
-                logger.debug("csv exported by nfdump still contains header line, skipping")
+                logger_local.debug(f"Polars: CSV header detected ('{header_line[:30]}...'), skipping first row.")
+            else:
+                logger_local.debug(f"Polars: No obvious CSV header detected ('{header_line[:30]}...'), not skipping row.")
+        
+        logger_local.debug(f"Polars: Header check took {time.time() - current_step_time:.4f}s")
+        current_step_time = time.time()
 
-        with pyarrow.csv.open_csv(input_file=tmp_filename,
-                                  read_options=pyarrow.csv.ReadOptions(
-                                      block_size=block_size,
-                                      column_names=parquet_fields if config['use_fmt'] else nf_fields,
-                                      skip_rows=skip_rows)
-                                  ) as reader:
-            chunk_nr = 0
-            for next_chunk in reader:
-                chunk_nr += 1
-                if next_chunk is None:
-                    break
-                table = pa.Table.from_batches([next_chunk])
-
-                if not config['use_fmt']:
-                    try:
-                        table = table.drop(drop_columns)
-                    except KeyError as ke: # Catch if a column to drop is already missing
-                        logger.warning(f"KeyError while dropping columns (column might be missing): {ke}")
+        column_names_for_polars_read = csv_fields_if_fmt if config['use_fmt'] else nf_fields
+        
+        csv_schema_overrides = {
+            "ts": pl.Utf8, "te": pl.Utf8,
+            "sa": pl.Utf8, "da": pl.Utf8, "nsa": pl.Utf8,
+            # Read all potentially numeric fields as Utf8 first
+            "sp": pl.Utf8, "dp": pl.Utf8, "pr": pl.Utf8,
+            "ipkt": pl.Utf8, "ibyt": pl.Utf8,
+            "in": pl.Utf8, "out": pl.Utf8,
+        }
+        # If 'exp' is a distinct column name (from fmt_str), read it as Utf8 too
+        if 'exp' in column_names_for_polars_read: 
+            csv_schema_overrides['exp'] = pl.Utf8
+        # If 'exid' is a column name (from default nf_fields), ensure it's Utf8
+        elif 'exid' in column_names_for_polars_read:
+            csv_schema_overrides['exid'] = pl.Utf8
 
 
-                # --- Removed join with protostrings ---
-                # Convert pr value to a string as well
-                # table = table.join(protostrings, keys="pr")
+        logger_local.debug(f"Polars: Scanning CSV file {tmp_filename} with skip_rows={skip_rows}, columns={column_names_for_polars_read}, schema_overrides={csv_schema_overrides}")
+        lf = pl.scan_csv(
+            source=tmp_filename,
+            has_header=False, 
+            skip_rows=skip_rows,
+            new_columns=column_names_for_polars_read,
+            schema_overrides=csv_schema_overrides, 
+            infer_schema_length=0 # Disable inference as we override all important types
+        )
+        logger_local.debug(f"Polars: CSV scan initiated. Took {time.time() - current_step_time:.4f}s")
+        current_step_time = time.time()
+        
+        lazy_schema_names = lf.collect_schema().names()
 
-                # Append column with this flowsource's name
-                table = table.append_column(
-                    'flowsrc',
-                    [[config['flowsrc']] * table.column('te').length()])
+        if not config['use_fmt']:
+            actual_drop_columns = [col for col in drop_columns if col in lazy_schema_names] 
+            if actual_drop_columns:
+                lf = lf.drop(actual_drop_columns)
+                logger_local.debug(f"Polars: Dropped columns (non-fmt): {actual_drop_columns}. Took {time.time() - current_step_time:.4f}s")
+            else:
+                logger_local.debug(f"Polars: No columns to drop (non-fmt). Took {time.time() - current_step_time:.4f}s")
+            current_step_time = time.time()
+            lazy_schema_names = lf.collect_schema().names() 
+        elif 'exp' in lazy_schema_names and 'exp' != 'exid': 
+             lf = lf.rename({'exp': 'exid'})
+             logger_local.debug(f"Polars: Renamed 'exp' to 'exid'. Took {time.time() - current_step_time:.4f}s")
+             current_step_time = time.time()
+             lazy_schema_names = lf.collect_schema().names() 
+        
+        datetime_format_ms = "%Y-%m-%d %H:%M:%S%.3f" 
+        datetime_format_no_ms = "%Y-%m-%d %H:%M:%S" 
 
-                if not pqwriter:
-                    pqwriter = pq.ParquetWriter(tmp_parquetfile, table.schema)
+        if "ts" in lazy_schema_names and "te" in lazy_schema_names:
+            lf = lf.with_columns([
+                pl.coalesce([
+                    pl.col("ts").str.strptime(pl.Datetime, format=datetime_format_ms, strict=False, exact=False), 
+                    pl.col("ts").str.strptime(pl.Datetime, format=datetime_format_no_ms, strict=False, exact=True)
+                ]).alias("ts"),
+                pl.coalesce([
+                    pl.col("te").str.strptime(pl.Datetime, format=datetime_format_ms, strict=False, exact=False),
+                    pl.col("te").str.strptime(pl.Datetime, format=datetime_format_no_ms, strict=False, exact=True)
+                ]).alias("te"),
+            ])
+            logger_local.debug(f"Polars: Datetime conversion for 'ts'/'te' defined. Took {time.time() - current_step_time:.4f}s")
+            current_step_time = time.time()
+        else:
+            logger_local.warning("Polars: 'ts' or 'te' column not found in LazyFrame schema, skipping datetime conversion.")
 
-                pqwriter.write_table(table)
+        # Define numeric columns and their target types
+        numeric_col_map = {
+            "sp": pl.UInt16, "dp": pl.UInt16, "pr": pl.UInt8,
+            "ipkt": pl.UInt64, "ibyt": pl.UInt64,
+            "in": pl.UInt16, "out": pl.UInt16, "exid": pl.UInt16
+        }
+        
+        cast_expressions = []
+        for col_name, target_type in numeric_col_map.items():
+            if col_name in lazy_schema_names:
+                # First, try to cast to Float64 (handles "X.0"), fill errors with 0, then cast to target integer type
+                # strict=False for Float64 parse, so non-numeric strings become null
+                # fill_null(0) to match default behavior for these fields
+                # strict=True for final cast to ensure data integrity if something unexpected passes Float64 conversion
+                expr = (
+                    pl.col(col_name)
+                    .cast(pl.Float64, strict=False) # Try to parse as float, non-parsable become null
+                    .fill_null(0)                   # If parse failed (null) or was already null, fill with 0
+                    .cast(target_type, strict=True) # Cast to final integer type
+                )
+                cast_expressions.append(expr.alias(col_name))
+        
+        if cast_expressions:
+            lf = lf.with_columns(cast_expressions)
+            logger_local.debug(f"Polars: Numeric column casts (Utf8 -> Float64 -> Int) defined. Took {time.time() - current_step_time:.4f}s")
+            current_step_time = time.time()
 
-    except pyarrow.lib.ArrowInvalid as e:
-        logger.error(f"ArrowInvalid error processing CSV {tmp_filename}: {e}", exc_info=True)
-        # --- Removed temporary files on error ---
-        if pqwriter: pqwriter.close() # Close writer if open
+
+        if 'flowsrc' not in lazy_schema_names:
+            # Assuming config['flowsrc'] is a string that can be directly cast to UInt16
+            # If config['flowsrc'] could also be like "X.0", similar float conversion would be needed
+            lf = lf.with_columns(pl.lit(config['flowsrc']).cast(pl.UInt16, strict=True).alias('flowsrc'))
+            logger_local.debug(f"Polars: 'flowsrc' column addition defined. Took {time.time() - current_step_time:.4f}s")
+            current_step_time = time.time()
+            lazy_schema_names = lf.collect_schema().names() 
+        
+        final_columns_present_in_lf = [col for col in parquet_fields_target if col in lazy_schema_names]
+        lf = lf.select(final_columns_present_in_lf)
+        logger_local.debug(f"Polars: Final column selection defined ({final_columns_present_in_lf}). Took {time.time() - current_step_time:.4f}s")
+        current_step_time = time.time()
+
+        logger_local.debug(f"Polars: Executing LazyFrame plan and writing to Parquet file {tmp_parquetfile} with sink_parquet.")
+        lf.sink_parquet(tmp_parquetfile, compression='snappy', statistics=True) 
+        logger_local.debug(f"Polars: Parquet write via sink_parquet complete. Took {time.time() - current_step_time:.4f}s")
+
+    except PolarsError as e: # Use the corrected import
+        logger_local.error(f"Polars error during CSV to Parquet conversion for {src_file} (CSV: {tmp_filename}): {e}", exc_info=True)
         if tmp_parquetfile and os.path.exists(tmp_parquetfile): os.remove(tmp_parquetfile)
         if tmp_filename and os.path.exists(tmp_filename): os.remove(tmp_filename)
-        return # Early exit
-    except Exception as e: # Generic catch for other pyarrow/IO errors
-        logger.error(f"Error converting CSV to Parquet for {src_file}: {e}", exc_info=True)
-        if pqwriter: pqwriter.close() # Close writer if open
+        return 
+    except Exception as e: 
+        logger_local.error(f"Unexpected error during CSV to Parquet conversion with Polars for {src_file}: {e}", exc_info=True)
         if tmp_parquetfile and os.path.exists(tmp_parquetfile): os.remove(tmp_parquetfile)
         if tmp_filename and os.path.exists(tmp_filename): os.remove(tmp_filename)
-        return # Early exit
+        return 
 
+    info_return['toParquet'] = time.time() - polars_processing_start_time
+    logger_local.debug(f"{src_file} CSV to Parquet (Polars scan/sink) in {info_return['toParquet']:.2f}s")
 
-    if pqwriter:
-        pqwriter.close()
-
-    duration = time.time() - start
-    info_return['toParquet'] = duration
-    logger.debug(f"{src_file} CSV to Parquet in {duration:.2f}s")
     if store_copy_dir:
         try:
             dest_parquet = f"{store_copy_dir}/{os.path.basename(src_file)}.parquet"
-            logger.debug(f"storing copy of temp Parquet file in {dest_parquet}")
+            logger_local.debug(f"storing copy of temp Parquet file in {dest_parquet}")
             shutil.copyfile(tmp_parquetfile, dest_parquet)
         except Exception as e:
-            logger.warning(f"Could not copy temp Parquet to {store_copy_dir}: {e}")
+            logger_local.warning(f"Could not copy temp Parquet to {store_copy_dir}: {e}")
 
-    logger.debug(f"{src_file} Removing temporary CSV file: {tmp_filename}")
-    # Remove temporary CSV file
+    logger_local.debug(f"{src_file} Removing temporary CSV file: {tmp_filename}")
     if tmp_filename and os.path.exists(tmp_filename):
         try:
             os.remove(tmp_filename)
         except OSError as e:
-            logger.warning(f"Could not remove temporary CSV file {tmp_filename}: {e}")
-            tmp_filename = None # Avoid trying to remove again in final cleanup
+            logger_local.warning(f"Could not remove temporary CSV file {tmp_filename}: {e}")
+            tmp_filename = None
 
     # Import the parquet file into clickhouse
-    start = time.time()
+    ch_ingest_start_time = time.time()
     try:
         with open(tmp_parquetfile, 'rb') as f:
             cmd, new_env = cmd_env_from_config(config)
             cmd.append("--query")
             cmd.append(f"INSERT INTO {config['ch_table']} FORMAT Parquet")
             try:
-                process = subprocess.run(cmd, env=new_env, stdin=f, capture_output=True, text=False, check=False) # text=False for binary stdin
-                # Decode stderr if it exists
+                process = subprocess.run(cmd, env=new_env, stdin=f, capture_output=True, text=False, check=False)
                 stderr_output = process.stderr.decode('utf-8', errors='replace').strip() if process.stderr else ""
                 stdout_output = process.stdout.decode('utf-8', errors='replace').strip() if process.stdout else ""
 
                 if process.returncode != 0:
-                    logger.error(f"clickhouse-client error during INSERT for {src_file} (Code: {process.returncode}):")
-                    if stderr_output: logger.error(f"STDERR: {stderr_output}")
-                    if stdout_output: logger.error(f"STDOUT: {stdout_output}")
-                    # --- Removed temporary parquet file on error ---
+                    logger_local.error(f"clickhouse-client error during INSERT for {src_file} (Code: {process.returncode}):")
+                    if stderr_output: logger_local.error(f"STDERR: {stderr_output}")
+                    if stdout_output: logger_local.error(f"STDOUT: {stdout_output}")
                     if tmp_parquetfile and os.path.exists(tmp_parquetfile): os.remove(tmp_parquetfile)
-                    return # Early exit
-                # Log warnings from stderr even on success
+                    return
                 elif stderr_output:
-                    logger.warning(f"clickhouse-client stderr on successful INSERT for {src_file}: {stderr_output}")
-
+                    logger_local.warning(f"clickhouse-client stderr on successful INSERT for {src_file}: {stderr_output}")
 
             except Exception as e:
-                logger.error(f"Error during subprocess run for clickhouse-client INSERT: {e}", exc_info=True)
-                # --- Removed temporary parquet file on error ---
+                logger_local.error(f"Error during subprocess run for clickhouse-client INSERT: {e}", exc_info=True)
                 if tmp_parquetfile and os.path.exists(tmp_parquetfile): os.remove(tmp_parquetfile)
-                return # Early exit
+                return
 
     except FileNotFoundError:
-        logger.error(f"Temporary parquet file {tmp_parquetfile} not found for import.")
-        # No need to remove tmp_parquetfile here, it doesn't exist
-        tmp_parquetfile = None # Avoid trying to remove again in final cleanup
-        return # Early exit
+        logger_local.error(f"Temporary parquet file {tmp_parquetfile} not found for import.")
+        tmp_parquetfile = None
+        return
     except Exception as e:
-        logger.error(f'Error inserting into clickhouse: {e}', exc_info=True) # Added exc_info
-        # --- Removed temporary parquet file on error ---
+        logger_local.error(f'Error inserting into clickhouse: {e}', exc_info=True)
         if tmp_parquetfile and os.path.exists(tmp_parquetfile): os.remove(tmp_parquetfile)
-        return # Early exit
+        return
 
-    duration = time.time() - start
-    info_return['toCH'] = duration
-    logger.debug(f"Parquet ingest in CH in {duration:.2f}s")
+    info_return['toCH'] = time.time() - ch_ingest_start_time
+    logger_local.debug(f"Parquet ingest in CH in {info_return['toCH']:.2f}s")
 
-    # Remove the temporary parquet file
-    logger.debug(f"{src_file} Removing temporary Parquet file: {tmp_parquetfile}")
+    logger_local.debug(f"{src_file} Removing temporary Parquet file: {tmp_parquetfile}")
     if tmp_parquetfile and os.path.exists(tmp_parquetfile):
         try:
             os.remove(tmp_parquetfile)
         except OSError as e:
-             logger.warning(f"Could not remove temporary Parquet file {tmp_parquetfile}: {e}")
+             logger_local.warning(f"Could not remove temporary Parquet file {tmp_parquetfile}: {e}")
 
-
-    # --- Add total duration calculation ---
     info_return['total_duration'] = time.time() - start_total
     return info_return
 
 
 ###############################################################################
 def main():
-    global sig_received, logger
+    global sig_received, logger # logger is module global
     def signal_handler(signum, frame):
         global sig_received
         sig_received = True
@@ -805,7 +853,6 @@ def main():
 
     pp = pprint.PrettyPrinter(indent=4)
 
-    # logger = logging.getLogger(program_name) # Logger is initialized later
     logfile = None
 
     parser = parser_add_arguments()
@@ -813,101 +860,99 @@ def main():
 
     if not args.c:
         if not args.b and not args.imports:
-            parser.error("No basedir or imports provided. Provide either a basedir, imports or a configuration file")
-            exit(1) # Changed from sys.exit to exit for consistency
+            # Logger might not be initialized yet, print to stderr for this specific error
+            sys.stderr.write("Error: No basedir or imports provided. Provide either a basedir, imports or a configuration file\n")
+            parser.print_help(sys.stderr)
+            exit(1)
+
 
     watches = list()
-
-    workers = int(args.j)
+    workers = int(args.j) # Default 1
 
     if args.l:
         logfile = args.l
 
-    flowsrc = '0' # Default flowsrc as string
+    flowsrc_default_cli = '0' 
     if args.f:
-        flowsrc = args.f
+        flowsrc_default_cli = args.f # This will be used for --import or if no config file
 
-    db_tbl='test.testflows'
+    db_tbl_default_cli ='test.testflows'
     if args.d:
-        db_tbl = args.d
+        db_tbl_default_cli = args.d
 
-    # Logger setup happens after potential config file read
-    # logger = get_logger(logfile=logfile, debug=args.debug)
 
     # Initialize logger early if not using config, or for config file path issues
-    # This ensures logger is available for early error messages like invalid basedir
     if not args.c:
-        logger = get_logger(logfile=logfile, debug=args.debug)
+        logger = get_logger(logfile=logfile, debug=args.debug) # logger becomes global here
         logger.info(f"--- {program_name} v{VERSION} Starting (CLI mode) ---")
 
 
     if args.b and not os.path.isdir(args.b):
         # Use logger if initialized, otherwise print
-        if 'logger' in globals() and logger.hasHandlers():
+        if 'logger' in globals() and logger and logger.hasHandlers(): # Check if logger is initialized
             logger.error(f"Directory to watch ({args.b}) not found or not a directory")
-        else:
+        else: # Fallback if logger isn't ready (e.g. -l fails before this)
             print(f"ERROR: Directory to watch ({args.b}) not found or not a directory")
         exit(2)
 
     if args.b: # This implies not using -c for this specific watch setup
         watches.append({'watchdir': args.b,
-                        'flowsrc': flowsrc, # Use parsed flowsrc
+                        'flowsrc': flowsrc_default_cli, 
                         'ch_host': args.host,
-                        'ch_secure': False, # CLI default
-                        'ch_verify': True,  # CLI default
+                        'ch_secure': False, 
+                        'ch_verify': True,  
                         'ch_user': args.user,
                         'ch_password': args.password,
-                        'ch_table': db_tbl,  # Use parsed db_tbl
-                        'ch_ttl': 365,       # CLI default
+                        'ch_table': db_tbl_default_cli,  
+                        'ch_ttl': 365,       
                         'use_fmt': args.n,
-                        'temp_dir': None,    # CLI default
-                        'workers': workers, # Use global workers for CLI mode
-                        # Add stability defaults for CLI mode if not using config
+                        'temp_dir': None,    
+                        'workers': workers, 
                         'stability_delay_seconds': 5,
                         'stability_max_checks': 10,
                         'stability_check_interval_seconds': 1.0
                         })
 
-    # See if we have a config file
     if args.c and os.path.isfile(args.c):
-        config = configparser.ConfigParser()
-        config.read(args.c)
-        try:
-            # Override logfile from CLI if specified in config DEFAULT
-            logfile_cfg = config.get('DEFAULT', 'logfile', fallback=logfile) # Use get with fallback
-            if logfile_cfg != logfile: # Update if different
-                logfile = logfile_cfg
-                # Re-initialize logger if logfile changed due to config
-                logger = get_logger(logfile=logfile, debug=args.debug)
-        except KeyError:
-            pass # Keep logfile from CLI if not in DEFAULT or no DEFAULT section
-
+        config_parser = configparser.ConfigParser() # Renamed to avoid conflict with 'config' dict in convert
+        config_parser.read(args.c)
+        
+        logfile_cfg_default = config_parser.get('DEFAULT', 'logfile', fallback=logfile)
+        if logfile_cfg_default != logfile : # If changed by config default
+            logfile = logfile_cfg_default
+        
         # Initialize/Re-initialize logger here (after config read, before potential error exits during config parse)
-        # This ensures logger uses config settings if available.
-        if 'logger' not in globals() or not logger.hasHandlers() or (logfile_cfg and logfile_cfg != logger.handlers[0].baseFilename if logger.handlers and isinstance(logger.handlers[0], logging.handlers.RotatingFileHandler) else False) :
+        # Ensures logger uses config settings if available.
+        # Check if logger needs reinitialization (e.g., logfile changed or not yet initialized)
+        needs_logger_reinit = 'logger' not in globals() or not logger or not logger.hasHandlers()
+        if not needs_logger_reinit and logfile: # if logger exists, check if file handler path matches new logfile
+            current_log_path = None
+            for handler_idx in range(len(logger.handlers)): # Iterate by index to avoid issues with handler removal/clearing if any
+                handler = logger.handlers[handler_idx]
+                if isinstance(handler, logging.handlers.RotatingFileHandler):
+                    current_log_path = handler.baseFilename
+                    break
+            if current_log_path != logfile:
+                needs_logger_reinit = True
+        
+        if needs_logger_reinit:
              logger = get_logger(logfile=logfile, debug=args.debug)
+
 
         logger.info(f"--- {program_name} v{VERSION} Starting (Config mode: {args.c}) ---")
 
-        # Reset watches if using config file, as CLI watches are not used then
-        watches = []
-        for section in config.sections():
-            if section == 'DEFAULT': continue # Skip DEFAULT section for watches
+        watches = [] # Reset watches, config file takes precedence
+        for section in config_parser.sections():
+            if section == 'DEFAULT': continue 
             try:
-                # Read config section into a dictionary
-                watch_config = dict(config[section])
-                # Add flowsrc identifier (section name)
-                watch_config['flowsrc'] = section
+                watch_config = dict(config_parser[section])
+                watch_config['flowsrc'] = section # Section name IS the flowsrc identifier
 
-                # --- Add stability check parameters from config ---
-                watch_config['stability_delay_seconds'] = config.getint(section, 'stability_delay_seconds', fallback=5)
-                watch_config['stability_max_checks'] = config.getint(section, 'stability_max_checks', fallback=10)
-                watch_config['stability_check_interval_seconds'] = config.getfloat(section, 'stability_check_interval_seconds', fallback=1.0)
+                watch_config['stability_delay_seconds'] = config_parser.getint(section, 'stability_delay_seconds', fallback=5)
+                watch_config['stability_max_checks'] = config_parser.getint(section, 'stability_max_checks', fallback=10)
+                watch_config['stability_check_interval_seconds'] = config_parser.getfloat(section, 'stability_check_interval_seconds', fallback=1.0)
+                watch_config['temp_dir'] = config_parser.get(section, 'temp_dir', fallback=None)
 
-                # --- Read temp_dir from config ---
-                watch_config['temp_dir'] = config.get(section, 'temp_dir', fallback=None)
-
-                # Validate required keys
                 if 'watchdir' not in watch_config or not os.path.isdir(watch_config['watchdir']):
                      logger.warning(f"Config Warning: 'watchdir' missing or invalid in section [{section}] of {args.c}. Skipping watch.")
                      continue
@@ -915,234 +960,199 @@ def main():
                      logger.warning(f"Config Warning: 'ch_table' missing in section [{section}] of {args.c}. Skipping watch.")
                      continue
 
-                # --- Validate temp_dir if specified ---
                 temp_dir_path = watch_config['temp_dir']
-                if temp_dir_path: # Only check if a path was actually provided
+                if temp_dir_path: 
                     if not os.path.isdir(temp_dir_path):
                         logger.warning(f"Config Warning: Configured temp_dir '{temp_dir_path}' in section [{section}] is not a valid directory. Using system default.")
-                        watch_config['temp_dir'] = None # Reset to None so convert uses default
+                        watch_config['temp_dir'] = None 
                     elif not os.access(temp_dir_path, os.W_OK):
                          logger.warning(f"Config Warning: Configured temp_dir '{temp_dir_path}' in section [{section}] is not writable. Using system default.")
-                         watch_config['temp_dir'] = None # Reset to None so convert uses default
+                         watch_config['temp_dir'] = None 
                     else:
                         logger.info(f"Using custom temporary directory for section [{section}]: {temp_dir_path}")
 
+                watch_config['ch_host'] = config_parser.get(section, 'ch_host', fallback=None)
+                watch_config['ch_user'] = config_parser.get(section, 'ch_user', fallback=None)
+                watch_config['ch_password'] = config_parser.get(section, 'ch_password', fallback=None)
+                watch_config['ch_ttl'] = config_parser.getint(section, 'ch_ttl', fallback=365)
+                watch_config['workers'] = config_parser.getint(section, 'workers', fallback=workers) # Fallback to global workers if not in section
 
-                # Set defaults for optional keys if they are missing, using config.get with fallback
-                watch_config['ch_host'] = config.get(section, 'ch_host', fallback=None)
-                watch_config['ch_user'] = config.get(section, 'ch_user', fallback=None)
-                watch_config['ch_password'] = config.get(section, 'ch_password', fallback=None)
-                watch_config['ch_ttl'] = config.getint(section, 'ch_ttl', fallback=365)
-                watch_config['workers'] = config.getint(section, 'workers', fallback=1) # Section specific workers
-
-                # use_fmt: config section > CLI -n > default (False)
-                use_fmt_default = args.n # default to CLI if not in config
-                watch_config['use_fmt'] = config.getboolean(section, 'use_fmt', fallback=use_fmt_default)
-
-                # Convert boolean/int types explicitly, using config.getboolean with fallback
-                watch_config['ch_secure'] = config.getboolean(section, 'ch_secure', fallback=False)
-                watch_config['ch_verify'] = config.getboolean(section, 'ch_verify', fallback=True)
-
+                use_fmt_default = args.n 
+                watch_config['use_fmt'] = config_parser.getboolean(section, 'use_fmt', fallback=use_fmt_default)
+                watch_config['ch_secure'] = config_parser.getboolean(section, 'ch_secure', fallback=False)
+                watch_config['ch_verify'] = config_parser.getboolean(section, 'ch_verify', fallback=True)
+                
                 watches.append(watch_config)
 
-            except (KeyError, configparser.NoOptionError) as e: # Catch missing options as well
+            except (KeyError, configparser.NoOptionError) as e: 
                 logger.warning(f"Config Warning: Missing or invalid key/option '{e}' in section [{section}] of {args.c}")
             except ValueError as e:
                  logger.warning(f"Config Warning: Invalid value in section [{section}] of {args.c}: {e}")
-
-        # Recalculate total workers from config file sections if config is used
-        # If CLI workers were set, they are ignored if a config file is used.
-        # Each watch can have its own worker count, but the pool is global.
-        # We will use the 'workers' from the *first* watch config for the global pool,
-        # or sum them if that's the desired logic (current setup uses global args.j or first config).
-        # For simplicity with current Pool, let's use the workers from the first valid watch config, or global default.
-        if watches:
-            workers = watches[0].get('workers', workers) # Use workers from first config, else existing workers (from CLI or default)
-        # Or, if you intend to sum workers for a larger pool:
-        # workers = sum(w.get('workers', 1) for w in watches) if watches else workers
-        # Ensure at least one worker
+        
+        if watches: 
+             workers_from_config = [w.get('workers') for w in watches if w.get('workers') is not None]
+             if workers_from_config: # If any section specifies workers
+                 workers = workers_from_config[0] # Use the first one found
         if workers <= 0: workers = 1
 
 
-    # Initialize logger if not already done (e.g. no config file and no -b initially)
-    if 'logger' not in globals() or not logger.hasHandlers():
+    # Final logger check if it wasn't initialized by CLI or config logic paths
+    if 'logger' not in globals() or not logger or not logger.hasHandlers():
         logger = get_logger(logfile=logfile, debug=args.debug)
         logger.info(f"--- {program_name} v{VERSION} Starting (Fallback logger init) ---")
+
 
     if len(watches) == 0 and not args.imports:
         logger.error("No directories to watch or files to import, exiting.")
         exit(1)
 
-    # flowsrc is required for imports, db_tbl has a default.
-    if args.imports and not args.f: # Flowsrc from CLI
-        logger.error("A flowsrc ('-f') needs to be specified when importing files directly.")
-        exit(1)
-
-    logger.info(f"Initializing worker pool with {workers} workers")
-
-    pool = Pool(workers, init_worker)
-
     if args.imports:
-        # imports specified on the command line
-        logger.info(f"Specified files to import into '{db_tbl}' with flowsrc='{flowsrc}':")
-
-        # Create database and table if they do not already exist
-        # For imports, use CLI args for DB config
+        flowsrc_for_import = args.f if args.f else '0'
+        try:
+            int(flowsrc_for_import) 
+        except ValueError:
+            logger.error(f"Flowsrc ('-f' or default) for import mode must be a string representing an integer (e.g., '0', '123'). Got: '{flowsrc_for_import}'")
+            exit(1)
+        
+        logger.info(f"Specified files to import into '{db_tbl_default_cli}' with flowsrc='{flowsrc_for_import}':")
+        
         config_for_import = {'ch_host': args.host,
-                             'ch_secure': False, # Not configurable via CLI for imports
-                             'ch_verify': True,  # Not configurable via CLI for imports
+                             'ch_secure': False, 
+                             'ch_verify': True,  
                              'ch_user': args.user,
                              'ch_password': args.password,
-                             'ch_table': db_tbl, # db_tbl from CLI or default
-                             'flowsrc': flowsrc, # flowsrc from CLI
-                             'ch_ttl': 365,      # Not configurable via CLI for imports
-                             'use_fmt': args.n,  # From CLI
-                             'temp_dir': None,   # Ensure temp_dir is None for imports via CLI
-                             # Stability params aren't used for direct import, but add for completeness
-                             'stability_delay_seconds': 5,
-                             'stability_max_checks': 10,
-                             'stability_check_interval_seconds': 1.0
+                             'ch_table': db_tbl_default_cli, 
+                             'flowsrc': flowsrc_for_import, 
+                             'ch_ttl': 365,      
+                             'use_fmt': args.n,  
+                             'temp_dir': None,   
+                             'stability_delay_seconds': 5, 
+                             'stability_max_checks': 10,   
+                             'stability_check_interval_seconds': 1.0 
                              }
-        create_db_and_table(config_for_import) # Ensure table exists based on CLI args
+        create_db_and_table(config_for_import) 
 
-        # Filter for files matching the pattern *before* logging/counting
-        all_files_paths = [f for f in args.imports if f.is_file()] # Ensure Path objects are files
-        import_files_str = [str(f) for f in all_files_paths if re.fullmatch(r'.*/nfcapd.\d{12}', str(f))]
+        all_files_paths = [f for f in args.imports if f.is_file()] 
+        import_files_str_list = [str(f) for f in all_files_paths if re.fullmatch(r'.*/nfcapd.\d{12}', str(f))] # Renamed to avoid clash
 
-        skipped_files_count = len(all_files_paths) - len(import_files_str)
+        skipped_files_count = len(all_files_paths) - len(import_files_str_list)
         if skipped_files_count > 0:
             logger.warning(f"Skipped {skipped_files_count} files that did not match the 'nfcapd.YYYYMMDDHHMM' pattern or were not files.")
 
-        logger.info(pprint.pformat(import_files_str)) # Log only valid files
-        logger.info(f"{len(import_files_str)} files to import")
-        total_to_process = len(import_files_str)
+        logger.info(pprint.pformat(import_files_str_list)) 
+        logger.info(f"{len(import_files_str_list)} files to import")
+        total_to_process = len(import_files_str_list)
         processed_count = 0
         failed_count = 0
 
         if total_to_process == 0:
             logger.warning("No valid nfcapd files found in the import list.")
-            pool.close()
-            pool.join()
             exit(0)
+            
+        logger.info(f"Initializing worker pool with {workers} workers for import mode")
+        pool = Pool(workers, init_worker)
 
-        # --- Define callbacks for import mode ---
-        # These need to be defined within main or passed the pool/counters if external
-        results_list = [] # To store async results if needed for detailed tracking
+
+        results_list_async = [] # Renamed to avoid clash
 
         def import_completed_callback(result):
-            nonlocal processed_count, total_to_process, failed_count, import_files_str, pool, config_for_import
+            nonlocal processed_count, total_to_process, failed_count, import_files_str_list, pool, config_for_import, results_list_async
             if result:
                  src = result.get('src','?')
                  dur = result.get('total_duration', 0)
                  logger.info(f"Completed import: {src} in {dur:.2f}s")
             else:
                  logger.warning("Import worker completed but returned None (potential early failure).")
-                 # Note: if result is None, we don't know 'src', might need to pass it to callback if errors happen early in 'convert'
 
             processed_count += 1
-            remaining = total_to_process - processed_count # This is total, not remaining in list
-            logger.info(f"{len(import_files_str)} left in queue, {processed_count}/{total_to_process} processed, {failed_count} failed")
+            logger.info(f"{len(import_files_str_list)} left in queue, {processed_count}/{total_to_process} processed, {failed_count} failed")
 
-            if not sig_received:
-                if import_files_str: # Check if list is not empty
-                    imp = import_files_str.pop(0) # Process in order
-                    res = pool.apply_async(convert, args=(imp, config_for_import, logger.level),
-                                           callback=import_completed_callback,
-                                           error_callback=import_error_callback)
-                    results_list.append(res)
-            else:
-                logger.info("Signal received, not submitting new files for ingest (import mode).")
+            if not sig_received and import_files_str_list:
+                imp = import_files_str_list.pop(0) 
+                res = pool.apply_async(convert, args=(imp, config_for_import, logger.level), # logger.level is global logger's level
+                                       callback=import_completed_callback,
+                                       error_callback=import_error_callback)
+                results_list_async.append(res) 
+            elif not import_files_str_list and processed_count == total_to_process:
+                logger.info("All import tasks submitted and completed/failed.")
+
 
         def import_error_callback(error):
-            nonlocal processed_count, failed_count, total_to_process, import_files_str, pool, config_for_import
-            # The error object itself doesn't easily tell us *which* file failed if 'convert' fails very early.
-            # For more robust error tracking per file, convert might need to always return src or raise specific error.
-            logger.error(f"Error from worker pool during import: {error}", exc_info=True)
+            nonlocal processed_count, failed_count, total_to_process, import_files_str_list, pool, config_for_import, results_list_async
+            # The error is the exception object itself. We can log its str representation.
+            # For the original file, it's not directly available here if `convert` fails before returning src.
+            logger.error(f"Error from worker pool during import: {str(error)}", exc_info=True) 
             failed_count += 1
-            processed_count += 1 # Count as processed (attempted)
-            remaining = total_to_process - processed_count
-            logger.info(f"{len(import_files_str)} left in queue, {processed_count}/{total_to_process} processed, {failed_count} failed")
+            processed_count += 1 
+            logger.info(f"{len(import_files_str_list)} left in queue, {processed_count}/{total_to_process} processed, {failed_count} failed")
 
-            if not sig_received:
-                if import_files_str:
-                    imp = import_files_str.pop(0) # Process in order
-                    res = pool.apply_async(convert, args=(imp, config_for_import, logger.level),
-                                           callback=import_completed_callback,
-                                           error_callback=import_error_callback)
-                    results_list.append(res)
-            else:
-                logger.info("Signal received, not submitting new files for ingest (import mode).")
-        # --- End of callback definitions for import mode ---
+            if not sig_received and import_files_str_list:
+                imp = import_files_str_list.pop(0)
+                res = pool.apply_async(convert, args=(imp, config_for_import, logger.level),
+                                       callback=import_completed_callback,
+                                       error_callback=import_error_callback)
+                results_list_async.append(res) 
+            elif not import_files_str_list and processed_count == total_to_process:
+                 logger.info("All import tasks submitted and completed/failed (error path).")
 
 
-        init_sub_nr = min(workers, len(import_files_str))
+        init_sub_nr = min(workers, len(import_files_str_list))
         logger.info(f"Submitting initial {init_sub_nr} import tasks...")
         for _ in range(init_sub_nr):
-            if import_files_str: # Check list before pop
-                f = import_files_str.pop(0) # Process in order
-                res = pool.apply_async(convert, args=(f, config_for_import, logger.level),
+            if import_files_str_list: 
+                f_imp = import_files_str_list.pop(0) 
+                res = pool.apply_async(convert, args=(f_imp, config_for_import, logger.level),
                                  callback=import_completed_callback,
                                  error_callback=import_error_callback)
-                results_list.append(res)
+                results_list_async.append(res)
 
         try:
             while processed_count < total_to_process and not sig_received:
-                # logger.debug(f"Waiting for imports... Processed: {processed_count}/{total_to_process}")
-                # Check if all submitted tasks are done; this can be more complex
-                # For now, relying on callbacks to submit new tasks and counter.
-                time.sleep(2)
-                # An alternative way to wait for tasks in the pool:
-                # for res_obj in results_list:
-                #    if not res_obj.ready():
-                #        res_obj.wait(timeout=1) # Wait briefly
-                # results_list = [r for r in results_list if not r.ready()] # Keep only pending
-
-        except KeyboardInterrupt: # Already handled by signal_handler, but good for direct Ctrl+C
+                time.sleep(1) 
+        except KeyboardInterrupt: 
             logger.info("KeyboardInterrupt during import wait loop.")
-            sig_received = True # Ensure flag is set
+            sig_received = True 
         finally:
             logger.info("Import loop finished or interrupted. Closing pool.")
-            pool.close()
-            pool.join()
+            if pool: 
+                pool.close()
+                pool.join()
             logger.info(f"Import finished. Total attempted: {processed_count}, Succeeded: {processed_count - failed_count}, Failed: {failed_count}")
 
-    else:
-        # no imports specified on the command line, so setting up watches
+    else: # Watch mode
+        logger.info(f"Initializing worker pool with {workers} workers for watch mode")
+        pool = Pool(workers, init_worker)
         observer = Observer()
-        for watch_idx, watch_conf in enumerate(watches):
-            # Each watch_conf is a dictionary from the 'watches' list
-            # The 'config' parameter for Handler and create_db_and_table is this specific watch_conf
-            logger.info(f"Setting up watch #{watch_idx + 1} for directory: {watch_conf['watchdir']}")
-            create_db_and_table(watch_conf) # Pass the specific config for this watch
-            
-            # Ensure stability parameters are present in watch_conf for the Handler
-            # Defaults are already set when parsing config or CLI, but good to be explicit if needed
-            watch_conf.setdefault('stability_delay_seconds', 5)
-            watch_conf.setdefault('stability_max_checks', 10)
-            watch_conf.setdefault('stability_check_interval_seconds', 1.0)
+        for watch_idx, watch_conf_item in enumerate(watches): 
+            logger.info(f"Setting up watch #{watch_idx + 1} for directory: {watch_conf_item['watchdir']}")
+            create_db_and_table(watch_conf_item) 
 
-            event_handler = Handler(pool, watch_conf) # Pass the specific config
-            observer.schedule(event_handler, watch_conf['watchdir'], recursive=True)
-            logger.info(f"Watching {watch_conf['watchdir']} (flowsrc='{watch_conf['flowsrc']}') for table '{watch_conf['ch_table']}'")
+            watch_conf_item.setdefault('stability_delay_seconds', 5)
+            watch_conf_item.setdefault('stability_max_checks', 10)
+            watch_conf_item.setdefault('stability_check_interval_seconds', 1.0)
+
+            event_handler = Handler(pool, watch_conf_item) 
+            observer.schedule(event_handler, watch_conf_item['watchdir'], recursive=True)
+            logger.info(f"Watching {watch_conf_item['watchdir']} (flowsrc='{watch_conf_item['flowsrc']}') for table '{watch_conf_item['ch_table']}'")
 
 
         observer.start()
         try:
             while not sig_received:
                 time.sleep(1)
-        except KeyboardInterrupt: # Already handled by signal_handler
+        except KeyboardInterrupt: 
             logger.info("KeyboardInterrupt during observer loop.")
-            sig_received = True # Ensure flag is set
+            sig_received = True 
         finally:
             logger.info("Stopping observer and closing pool (watch mode)...")
             observer.stop()
             observer.join()
-            pool.close()
-            pool.join()
+            if pool: 
+                pool.close()
+                pool.join()
             logger.info("Observer stopped, pool closed. Exiting.")
 
 
 ###############################################################################
 if __name__ == '__main__':
-    # Run the main process
     main()

@@ -1,3 +1,5 @@
 pyarrow
 watchdog
+polars
+#polars-lts-cpu
 #clickhouse-driver

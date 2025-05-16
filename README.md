@@ -51,6 +51,8 @@ The primary goal of this fork is to adapt the tool for specific needs and add fu
 *   **NetFlow Data Utilities:**
     *   **NetFlow v5 to v9 Conversion:** Included a script for converting legacy NetFlow v5 data to NetFlow v9 format, useful for processing archived logs.
     *   **Data Integrity Check Scripts:** Script (for `cron` jobs) to periodically check for missing minute intervals or other potential time gaps in the ClickHouse database, complementing the Grafana dashboard checks.
+*   **Optimization:**
+    *   Transition CSV to Parquet conversion from Pyarrow to Polars for performance (Polars was 4.31x faster on my data).
 *   **Minor Fixes:**
     *   Incorporated various minor bug fixes and code improvements throughout the system.
 ---
@@ -211,6 +213,13 @@ sudo apt install python3-venv
 ```
 *Then follow the steps for creating the virtual environment again*
 
+*Note: If polars is complaining about unsupported processor instructions(for legacy processors), install the lts version:*
+```commandline
+source venv/bin/activate
+pip uninstall polars
+pip install polars-lts-cpu
+```
+
 ### Testing
 
 Activate the virtual environment by running:
@@ -336,6 +345,12 @@ You can ensure the service is running by checking the log file specified in the 
 ```commandline
 systemctl status nfdump2clickhouse
 ```
+
+View color logs (INFO/ERROR/DEBUG)
+```commandline
+journalctl -f -u nfdump2clickhouse --output=cat
+```
+
 
 ## Example queries
 
