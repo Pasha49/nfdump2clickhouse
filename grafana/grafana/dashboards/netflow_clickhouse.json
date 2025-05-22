@@ -1432,6 +1432,260 @@
                 "mode": "thresholds"
               },
               "custom": {
+                "align": "auto",
+                "cellOptions": {
+                  "type": "auto",
+                  "wrapText": false
+                },
+                "filterable": true,
+                "inspect": false
+              },
+              "fieldMinMax": false,
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "#73BF69"
+                  }
+                ]
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Month disk size"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 142
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Month raw size"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 141
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Ratio"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 77
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Days"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 72
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "AVG day size"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Projected year size"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 16,
+            "w": 12,
+            "x": 0,
+            "y": 113
+          },
+          "id": 53,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "enablePagination": false,
+              "fields": [],
+              "reducer": [
+                "sum"
+              ],
+              "show": true
+            },
+            "showHeader": true,
+            "sortBy": []
+          },
+          "pluginVersion": "11.6.1",
+          "targets": [
+            {
+              "builderOptions": {
+                "aggregates": [],
+                "columns": [
+                  {
+                    "alias": "pr",
+                    "custom": false,
+                    "name": "pr",
+                    "type": "UInt8"
+                  }
+                ],
+                "database": "nfdump",
+                "filters": [],
+                "groupBy": [],
+                "limit": 1000,
+                "meta": {},
+                "mode": "list",
+                "orderBy": [],
+                "queryType": "table",
+                "table": "flows"
+              },
+              "datasource": {
+                "type": "grafana-clickhouse-datasource",
+                "uid": "PDEE91DDB90597936"
+              },
+              "editorType": "sql",
+              "format": 1,
+              "meta": {
+                "builderOptions": {
+                  "aggregates": [],
+                  "columns": [
+                    {
+                      "alias": "pr",
+                      "custom": false,
+                      "name": "pr",
+                      "type": "UInt8"
+                    }
+                  ],
+                  "database": "nfdump",
+                  "filters": [],
+                  "groupBy": [],
+                  "limit": 1000,
+                  "meta": {},
+                  "mode": "list",
+                  "orderBy": [],
+                  "queryType": "table",
+                  "table": "flows"
+                }
+              },
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
+              "rawSql": "SELECT\n    substring(partition, 1, 4) || '-' || substring(partition, 5, 2) AS year_month,\n    sum(bytes_on_disk) AS total_month_size_bytes,\n    sum(data_uncompressed_bytes) AS total_month_uncompressed_bytes,\n    if(total_month_size_bytes > 0, round(total_month_uncompressed_bytes / total_month_size_bytes, 2), 0) AS month_compression_ratio,\n    count(DISTINCT partition) AS distinct_partitions_in_month,\n    if(distinct_partitions_in_month > 0, total_month_size_bytes / distinct_partitions_in_month, 0) AS avg_daily_partition_size_bytes_float,\n    avg_daily_partition_size_bytes_float * 366 AS projected_annual_size_bytes_float\nFROM system.parts\nWHERE\n    (database = '${database}')\n    AND (`table` = '${table}')\n    AND active\nGROUP BY\n    year_month\nORDER BY\n    year_month ASC;",
+              "refId": "A"
+            }
+          ],
+          "title": "Date, size, compress per month",
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "avg_daily_partition_size_bytes_float": false,
+                  "parts": false,
+                  "size_bytes": false,
+                  "size_readable": true,
+                  "total_month_size_bytes": false,
+                  "total_month_uncompressed_bytes": false,
+                  "uncompressed_size_readable": true
+                },
+                "includeByName": {},
+                "indexByName": {
+                  "age_seconds": 11,
+                  "avg_part_size_readable": 13,
+                  "avg_row_size_bytes": 12,
+                  "compression_ratio": 6,
+                  "last_modified": 7,
+                  "max_merge_level": 10,
+                  "min_merge_level": 9,
+                  "partition": 0,
+                  "parts": 8,
+                  "size_bytes": 2,
+                  "size_readable": 4,
+                  "total_rows": 1,
+                  "uncompressed_size_bytes": 3,
+                  "uncompressed_size_readable": 5
+                },
+                "renameByName": {
+                  "age_seconds": "",
+                  "avg_daily_partition_size_bytes_float": "AVG day size",
+                  "avg_part_size_readable": "AVG part size",
+                  "avg_row_size_bytes": "AVG row size bytes",
+                  "compression_ratio": "CR (Compression Ratio)",
+                  "distinct_partitions_in_month": "Days",
+                  "max_merge_level": "MaxML (Max merge level)",
+                  "min_merge_level": "MinML (Min merge level)",
+                  "month_compression_ratio": "Ratio",
+                  "partition": "Data = partition name",
+                  "parts": "Parts",
+                  "projected_annual_size_bytes_float": "Projected year size",
+                  "rows": "Flows",
+                  "size_bytes": "Disk size",
+                  "size_readable": "Disk size",
+                  "total_month_size_bytes": "Month disk size",
+                  "total_month_size_readable": "",
+                  "total_month_uncompressed_bytes": "Month raw size",
+                  "total_rows": "Total rows",
+                  "uncompressed_size_bytes": "Raw size",
+                  "uncompressed_size_readable": ""
+                }
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "PDEE91DDB90597936"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "custom": {
                 "axisBorderShow": false,
                 "axisCenteredZero": false,
                 "axisColorMode": "text",
@@ -1488,8 +1742,8 @@
           "gridPos": {
             "h": 13,
             "w": 12,
-            "x": 0,
-            "y": 21
+            "x": 12,
+            "y": 113
           },
           "id": 52,
           "options": {
@@ -1525,7 +1779,7 @@
               },
               "pluginVersion": "4.8.2",
               "queryType": "table",
-              "rawSql": "WITH\n    toDate(parseDateTimeBestEffort('${date_part}')) AS target_date_from_var,\n    toStartOfDay(target_date_from_var) AS day_start,\n    toStartOfDay(target_date_from_var + INTERVAL 1 DAY) AS day_end\nSELECT\n    $__timeInterval(ts) AS time,\n    count() AS row_count\nFROM\n    ${database}.${table}\nWHERE\n    ts >= day_start\n    AND ts < day_end\nGROUP BY\n    time\nORDER BY\n    time ASC;",
+              "rawSql": "SELECT\n    $__timeInterval(ts) AS time,\n    count() AS row_count\nFROM\n    ${database}.${table}\nWHERE\n    $__timeFilter(ts)\nGROUP BY\n    time\nORDER BY\n    time ASC;",
               "refId": "A"
             }
           ],
@@ -1631,7 +1885,7 @@
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 21
+            "y": 126
           },
           "id": 50,
           "options": {
@@ -1654,15 +1908,20 @@
                 "type": "grafana-clickhouse-datasource",
                 "uid": "${datasource}"
               },
+              "editorType": "sql",
               "format": 1,
               "meta": {
                 "builderOptions": {
-                  "fields": [],
+                  "columns": [],
+                  "database": "",
                   "limit": 100,
-                  "mode": "list"
+                  "mode": "list",
+                  "queryType": "table",
+                  "table": ""
                 }
               },
-              "queryType": "sql",
+              "pluginVersion": "4.8.2",
+              "queryType": "table",
               "rawSql": "SELECT toStartOfInterval(toDateTime(event_time), INTERVAL 60 second),  sum(read_rows) read_rows, sum(written_rows) written_rows FROM system.query_log WHERE $__timeFilter(event_time) GROUP BY event_time ORDER BY event_time ASC",
               "refId": "A"
             }
@@ -1720,8 +1979,8 @@
           "gridPos": {
             "h": 5,
             "w": 12,
-            "x": 12,
-            "y": 29
+            "x": 0,
+            "y": 129
           },
           "id": 47,
           "options": {
@@ -1829,7 +2088,7 @@
             "h": 18,
             "w": 2,
             "x": 0,
-            "y": 430
+            "y": 12
           },
           "id": 40,
           "maxPerRow": 6,
@@ -1943,7 +2202,7 @@
             "h": 8,
             "w": 22,
             "x": 2,
-            "y": 430
+            "y": 12
           },
           "id": 51,
           "options": {
@@ -2078,7 +2337,7 @@
             "h": 10,
             "w": 22,
             "x": 2,
-            "y": 438
+            "y": 20
           },
           "id": 44,
           "options": {
@@ -2149,7 +2408,7 @@
             "h": 21,
             "w": 12,
             "x": 0,
-            "y": 222
+            "y": 136
           },
           "id": 34,
           "options": {
@@ -2237,7 +2496,7 @@
             "h": 21,
             "w": 12,
             "x": 12,
-            "y": 222
+            "y": 136
           },
           "id": 35,
           "options": {
@@ -2358,7 +2617,7 @@
             "h": 17,
             "w": 5,
             "x": 0,
-            "y": 392
+            "y": 137
           },
           "id": 38,
           "options": {
@@ -2457,7 +2716,7 @@
             "h": 17,
             "w": 19,
             "x": 5,
-            "y": 392
+            "y": 137
           },
           "id": 39,
           "interval": "3m",
@@ -2588,7 +2847,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 224
+            "y": 490
           },
           "id": 19,
           "interval": "5m",
@@ -2740,7 +2999,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 242
+            "y": 508
           },
           "id": 28,
           "interval": "5m",
@@ -2886,7 +3145,7 @@
             "h": 17,
             "w": 12,
             "x": 0,
-            "y": 260
+            "y": 526
           },
           "id": 10,
           "options": {
@@ -3004,7 +3263,7 @@
             "h": 17,
             "w": 12,
             "x": 12,
-            "y": 260
+            "y": 526
           },
           "id": 11,
           "options": {
@@ -3117,7 +3376,7 @@
             "h": 17,
             "w": 24,
             "x": 0,
-            "y": 1957
+            "y": 2223
           },
           "id": 30,
           "interval": "5m",
@@ -3323,7 +3582,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 2516
+            "y": 2782
           },
           "id": 6,
           "interval": "3m",
@@ -3458,7 +3717,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 2516
+            "y": 2782
           },
           "id": 2,
           "interval": "5m",
@@ -3628,7 +3887,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 2561
+            "y": 2827
           },
           "id": 5,
           "interval": "5m",
@@ -3752,7 +4011,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 2561
+            "y": 2827
           },
           "id": 8,
           "interval": "1m",
@@ -3875,7 +4134,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 2570
+            "y": 2836
           },
           "id": 18,
           "interval": "1m",
@@ -3970,7 +4229,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 2518
+            "y": 2784
           },
           "id": 3,
           "options": {
@@ -4114,7 +4373,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 2518
+            "y": 2784
           },
           "id": 4,
           "options": {
@@ -4260,7 +4519,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 2527
+            "y": 2793
           },
           "id": 7,
           "interval": "1m",
@@ -4406,7 +4665,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 2527
+            "y": 2793
           },
           "id": 9,
           "interval": "1m",
@@ -4629,7 +4888,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 2536
+            "y": 2802
           },
           "id": 12,
           "interval": "1m",
@@ -4856,7 +5115,7 @@
             "h": 9,
             "w": 12,
             "x": 12,
-            "y": 2536
+            "y": 2802
           },
           "id": 17,
           "interval": "1m",
@@ -4999,7 +5258,7 @@
             "h": 9,
             "w": 12,
             "x": 0,
-            "y": 2545
+            "y": 2811
           },
           "id": 23,
           "interval": "1m",
@@ -5156,7 +5415,7 @@
             "h": 16,
             "w": 16,
             "x": 0,
-            "y": 1960
+            "y": 2226
           },
           "id": 32,
           "options": {
@@ -5347,7 +5606,7 @@
             "h": 11,
             "w": 12,
             "x": 0,
-            "y": 1380
+            "y": 1646
           },
           "id": 24,
           "options": {
@@ -6778,15 +7037,16 @@
         "type": "custom"
       },
       {
+        "allValue": "",
         "current": {
           "text": "20250109",
           "value": "20250109"
         },
-        "definition": "SELECT \n  partition \nFROM \n  system.parts \nWHERE \n  database = '${database}' \n  AND `table` = '${table}' \n  AND active \nGROUP BY \n  partition \nORDER BY \n  partition ASC;\n",
-        "includeAll": true,
+        "definition": "SELECT\n    partition\nFROM\n    system.parts\nWHERE\n    database = '${database}'\n    AND `table` = '${table}'\n    AND active\nGROUP BY\n    partition\nORDER BY\n    partition DESC;",
+        "includeAll": false,
         "name": "date_part",
         "options": [],
-        "query": "SELECT \n  partition \nFROM \n  system.parts \nWHERE \n  database = '${database}' \n  AND `table` = '${table}' \n  AND active \nGROUP BY \n  partition \nORDER BY \n  partition ASC;\n",
+        "query": "SELECT\n    partition\nFROM\n    system.parts\nWHERE\n    database = '${database}'\n    AND `table` = '${table}'\n    AND active\nGROUP BY\n    partition\nORDER BY\n    partition DESC;",
         "refresh": 1,
         "regex": "",
         "type": "query"
@@ -6801,5 +7061,5 @@
   "timezone": "browser",
   "title": "Netflow Clickhouse",
   "uid": "dejyks7mu87wga",
-  "version": 27
+  "version": 29
 }
