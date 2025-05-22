@@ -20,3 +20,18 @@ ORDER BY partition ASC
 
 ===
 
+Find ttl partitions:
+
+SELECT
+    partition
+FROM system.parts
+WHERE
+    database = 'nfdump'
+    AND table = 'flows'
+    AND active
+    AND parseDateTimeBestEffort(partition) < date_sub(DAY, 365, today())
+GROUP BY partition
+HAVING count() <= 2 -- Optional part count
+ORDER BY partition ASC;
+
+===
