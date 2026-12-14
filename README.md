@@ -56,7 +56,7 @@ The general flow (adapted from [Peter Haag's nfdump paper](https://www.first.org
 * `nfcapd` receives NetFlow/IPFIX streams from exporters, buffers them, and rotates/renames the file every N minutes (typically 5 or 15 minutes) to `nfcapd.YYYYMMDDHHMM`.
 * `nfdump2clickhouse` detects the new/renamed file via `inotify`, verifies that its `mtime` is stable, and pipes it through `nfcapd2rowbin` straight into `clickhouse-client` using `FORMAT RowBinary`.
 
-![nfdump2parquet process](n2c-process.png) *(Note: the diagram shows the legacy Parquet pipeline; current versions stream `RowBinary` directly without intermediate CSV or Parquet files.)*
+![nfdump2parquet process](n2c-process.svg) *(Note: the diagram shows the legacy Parquet pipeline; current versions stream `RowBinary` directly without intermediate CSV or Parquet files.)*
 
 Only the relevant fields are extracted and stored:
 
@@ -110,6 +110,9 @@ Because flows are read directly from `nfcapd` before any aggregation, each flow 
 With the current schema (`ZSTD(3)` / `T64+ZSTD(1)` / `DoubleDelta+LZ4` codecs and the `idx_nsa` bloom filter), ClickHouse achieves an average compression ratio of ~5.2x over the 49-byte raw row size (compared to ~25 GB per billion flows with the older schema). As a rule of thumb, 1 billion flows take roughly 8.7 GiB (~9.3 GB) of disk space, or around 115 million flows per GiB (~107 million flows per GB).
 
 For example, if your network produces 2 billion (2000 million) flows per day on average and you want to store 90 days worth of flows, that works out to `(2000 / 115) * 90 ≈ 1565 GiB` (~1.53 TiB, or ~1.7 TB). Plan for around 2 TB to leave headroom for background partition merges.
+
+![storage example](storage.png) *(Note: Storage example from grafana.)*
+
 
 ### Caveats
 

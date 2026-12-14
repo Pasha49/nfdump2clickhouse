@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972.883 458" width="972.883" height="458" style="--bg:#fcfcfc;--fg:#0a0a0a;--line:#808080;--accent:#2364e1;--muted:#5c5c5c;--surface:#f5f5f5;--border:#d6d6d6">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Google%20Sans:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Google Sans', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<g class="subgraph" data-id="nfdump" data-label="nfdump">
+  <rect x="40" y="40" width="396.302" height="378" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="40" y="40" width="396.302" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="52" y="54" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">nfdump</text>
+</g>
+<g class="subgraph" data-id="nfdump2clickhouse" data-label="nfdump2clickhouse">
+  <rect x="484.302" y="100.225" width="238.45199999999994" height="261.40000000000003" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="484.302" y="100.225" width="238.45199999999994" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="496.302" y="114.225" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">nfdump2clickhouse</text>
+</g>
+<g class="subgraph" data-id="clickhouse" data-label="clickhouse">
+  <rect x="770.7539999999999" y="76.27499999999998" width="162.129" height="127.80000000000001" rx="0" ry="0" fill="var(--_group-fill)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <rect x="770.7539999999999" y="76.27499999999998" width="162.129" height="28" rx="0" ry="0" fill="var(--_group-hdr)" stroke="var(--_node-stroke)" stroke-width="1" />
+  <text x="782.7539999999999" y="90.27499999999998" font-size="12" font-weight="600" fill="var(--_text-sec)" dy="4.199999999999999">clickhouse</text>
+</g>
+<polyline class="edge" data-from="D1" data-to="P1" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="418.302,129 436.302,129 472.302,129 472.302,171.125 484.302,171.125 500.302,171.125" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="P1" data-to="CH" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="706.7539999999999,171.125 746.7539999999999,171.125 746.7539999999999,154.17499999999998 786.7539999999999,154.17499999999998" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="D2" data-to="P2" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="418.302,241 436.302,241 472.302,241 472.302,244.925 484.302,244.925 500.302,244.925" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="P2" data-to="CH" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="706.7539999999999,244.925 746.7539999999999,244.925 746.7539999999999,154.17499999999998 786.7539999999999,154.17499999999998" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="D3" data-to="P3" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="418.302,355 436.302,355 472.302,355 472.302,318.725 484.302,318.725 500.302,318.725" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="P3" data-to="CH" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="706.7539999999999,318.725 746.7539999999999,318.725 746.7539999999999,154.17499999999998 786.7539999999999,154.17499999999998" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="R1" data-to="N1" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="146,129 196,129" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="N1" data-to="D1" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="277.964,129 325.964,129" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="R2" data-to="N2" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="150,241 196,241" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="N2" data-to="D2" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="277.964,241 325.964,241" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="R3" data-to="N3" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="150,355 196,355" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="N3" data-to="D3" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="277.964,355 325.964,355" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="node" data-id="R1" data-label="ident1" data-shape="circle">
+  <circle cx="101" cy="129" r="45" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="101" y="129" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">ident1</text>
+</g>
+<g class="node" data-id="N1" data-label="nfcapd" data-shape="rectangle">
+  <rect x="196" y="110.55" width="81.964" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="236.982" y="129" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">nfcapd</text>
+</g>
+<g class="node" data-id="D1" data-label="nfcapd.*" data-shape="cylinder">
+  <rect x="325.964" y="110.55" width="92.338" height="36.900000000000006" fill="var(--_node-fill)" stroke="none" />
+  <line x1="325.964" y1="110.55" x2="325.964" y2="147.45" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <line x1="418.302" y1="110.55" x2="418.302" y2="147.45" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="372.133" cy="147.45" rx="46.169" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="372.133" cy="110.55" rx="46.169" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="372.133" y="129" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">nfcapd.*</text>
+</g>
+<g class="node" data-id="R2" data-label="ident2" data-shape="circle">
+  <circle cx="103" cy="241" r="47" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="103" y="241" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">ident2</text>
+</g>
+<g class="node" data-id="N2" data-label="nfcapd" data-shape="rectangle">
+  <rect x="196" y="222.55" width="81.964" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="236.982" y="241" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">nfcapd</text>
+</g>
+<g class="node" data-id="D2" data-label="nfcapd.*" data-shape="cylinder">
+  <rect x="325.964" y="222.55" width="92.338" height="36.900000000000006" fill="var(--_node-fill)" stroke="none" />
+  <line x1="325.964" y1="222.55" x2="325.964" y2="259.45000000000005" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <line x1="418.302" y1="222.55" x2="418.302" y2="259.45000000000005" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="372.133" cy="259.45000000000005" rx="46.169" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="372.133" cy="222.55" rx="46.169" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="372.133" y="241" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">nfcapd.*</text>
+</g>
+<g class="node" data-id="R3" data-label="ident3" data-shape="circle">
+  <circle cx="103" cy="355" r="47" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="103" y="355" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">ident3</text>
+</g>
+<g class="node" data-id="N3" data-label="nfcapd" data-shape="rectangle">
+  <rect x="196" y="336.55" width="81.964" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="236.982" y="355" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">nfcapd</text>
+</g>
+<g class="node" data-id="D3" data-label="nfcapd.*" data-shape="cylinder">
+  <rect x="325.964" y="336.55" width="92.338" height="36.900000000000006" fill="var(--_node-fill)" stroke="none" />
+  <line x1="325.964" y1="336.55" x2="325.964" y2="373.45000000000005" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <line x1="418.302" y1="336.55" x2="418.302" y2="373.45000000000005" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="372.133" cy="373.45000000000005" rx="46.169" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="372.133" cy="336.55" rx="46.169" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="372.133" y="355" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">nfcapd.*</text>
+</g>
+<g class="node" data-id="P1" data-label="nfcapd2rowbin → RowBinary
+(clickhouse-client pipe)" data-shape="rectangle">
+  <rect x="500.302" y="144.225" width="206.45199999999994" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="603.528" y="171.125" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="603.528" dy="-3.9000000000000012">nfcapd2rowbin → RowBinary</tspan><tspan x="603.528" dy="16.900000000000002">(clickhouse-client pipe)</tspan></text>
+</g>
+<g class="node" data-id="P2" data-label="nfcapd2rowbin → RowBinary
+(clickhouse-client pipe)" data-shape="rectangle">
+  <rect x="500.302" y="218.025" width="206.45199999999994" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="603.528" y="244.925" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="603.528" dy="-3.9000000000000012">nfcapd2rowbin → RowBinary</tspan><tspan x="603.528" dy="16.900000000000002">(clickhouse-client pipe)</tspan></text>
+</g>
+<g class="node" data-id="P3" data-label="nfcapd2rowbin → RowBinary
+(clickhouse-client pipe)" data-shape="rectangle">
+  <rect x="500.302" y="291.82500000000005" width="206.45199999999994" height="53.800000000000004" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="603.528" y="318.725" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="603.528" dy="-3.9000000000000012">nfcapd2rowbin → RowBinary</tspan><tspan x="603.528" dy="16.900000000000002">(clickhouse-client pipe)</tspan></text>
+</g>
+<g class="node" data-id="CH" data-label="ClickHouse DB
+MergeTree" data-shape="cylinder">
+  <rect x="786.7539999999999" y="127.27499999999998" width="130.129" height="53.80000000000001" fill="var(--_node-fill)" stroke="none" />
+  <line x1="786.7539999999999" y1="127.27499999999998" x2="786.7539999999999" y2="181.075" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <line x1="916.8829999999999" y1="127.27499999999998" x2="916.8829999999999" y2="181.075" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="851.8184999999999" cy="181.075" rx="65.0645" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <ellipse cx="851.8184999999999" cy="127.27499999999998" rx="65.0645" ry="7" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="851.8184999999999" y="154.17499999999998" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)"><tspan x="851.8184999999999" dy="-3.9000000000000012">ClickHouse DB</tspan><tspan x="851.8184999999999" dy="16.900000000000002">MergeTree</tspan></text>
+</g>
+</svg>
