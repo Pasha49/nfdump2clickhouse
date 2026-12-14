@@ -1,393 +1,184 @@
 # nfdump2clickhouse
 
-Tooling to insert [nfcapd](https://github.com/phaag/nfdump) files into a clickhouse database.
+Tooling to insert [nfcapd](https://github.com/phaag/nfdump) files into a ClickHouse database.
 
 ## Fork Information
 
-This repository is a **fork** of the original `nfdump2clickhouse` project by **poorting**, available at:
+This repository is a fork of the original `nfdump2clickhouse` project by **poorting**, available at:
 [https://codeberg.org/poorting/nfdump2clickhouse](https://codeberg.org/poorting/nfdump2clickhouse)
 
+The primary goal of this fork is to adapt the tool for higher throughput, lower memory/disk footprint, and specific operational needs.
 
-The primary goal of this fork is to adapt the tool for specific needs and add functionalities.
+### Key Modifications in this Fork
 
-### Key Modifications in this Fork:
+* Direct binary ingestion with `nfcapd2rowbin`:
+  * Replaced the original `nfdump -o csv` -> temporary CSV/Parquet (Pyarrow/Polars) pipeline with a small Rust converter (`nfcapd2rowbin`) that reads `nfcapd` files directly and streams ClickHouse `RowBinary` over a pipe.
+  * Eliminated intermediate CSV/Parquet files and temporary storage I/O completely, cutting end-to-end ingestion time by ~4x and worker memory usage from ~3.2 GB down to < 80 MB.
+* Nfcapd file timestamp stability check:
+  * Added `mtime` stability checks before processing new files to avoid reading incomplete files during slow network copies or rotations.
+* External ClickHouse schema (`schema.sql`):
+  * Moved `CREATE DATABASE` / `CREATE TABLE` DDL out of Python into `schema.sql` (configurable via `ch_schema_file` / `--schema-file`) so table codecs, engines, or storage policies can be adjusted without editing the code.
+* ClickHouse retry and availability handling:
+  * Added exponential backoff retries for transient ClickHouse errors (restarts, connection refused, `TOO_MANY_PARTS`, timeouts) with lightweight `SELECT 1` health checks between attempts.
+* Live systemd status reporting (`--status`):
+  * Added `sd_notify` integration (`STATUS=...`) to display active files, queue size, retries, and counters directly in `systemctl status` without flooding `journald`.
+* Optimized ClickHouse table schema & configuration:
+  * Tuned primary/order keys for filtering by `ts`, `te`, `sa`, `da`, `sp`, and `dp`.
+  * Added the `nsa` (NAT translated source IP) column with a bloom filter index, modern column codecs (`DoubleDelta`, `T64`, `ZSTD`), daily partitioning (`toYYYYMMDD(ts)`), and a 365-day default TTL.
+  * Removed fields not needed for this use case and switched `flowsrc`, `pr`, and IP columns to integer/IPv4 types to save disk space.
+  * Added ASN database integration (script to convert CSV integer ranges to CIDR and load them into a ClickHouse IP Trie dictionary).
+  * Included low-RAM ClickHouse server configuration examples.
+* Deferred protocol resolution:
+  * Protocol numbers (e.g. `6` -> `TCP`) are stored as `UInt8` during ingestion and resolved at query/display time in Grafana or the web UI.
+* [Grafana integration](grafana/README.md):
+  * Alerts for missing NetFlow time intervals and a dashboard covering database/partition sizes, minute-by-minute continuity, top ASNs, protocol breakdown, and basic anomaly panels (internal traffic, DNS flood, port scans, top IPs, small-packet ratio, top flows by speed).
+* [Web interface](web/README.md):
+  * Simple web UI for querying and viewing stored NetFlow records.
+* NetFlow utilities:
+  * Script for converting legacy NetFlow v5 files to v9 and a cron check script for detecting missing time intervals in ClickHouse.
 
-
-*   **Configurable Intermediate Format Conversion:**
-    *   The conversion directory for intermediate CSV and Parquet formats is configurable, allowing the use of locations like `/dev/shm` (tmpfs) to minimize disk I/O operations.
-*   **Nfdump File Timestamp Check:**
-    *   Implemented checks on nfdump file timestamps to handle potential delays caused by slow network file copying, ensuring more robust processing.
-*   **Optimized ClickHouse Table Schema & Configuration:**
-    *   Modified the table structure for faster query performance, particularly when filtering on `ts` (timestamp start), `te` (timestamp end), `sa` (source address), `da` (destination address), `sp` (source port), and `dp` (destination port).
-    *   Added the `nsa` (Next-Hop IP Address) field.
-    *   Removed several fields deemed unnecessary for this fork's specific use case.
-    *   Changed partitioning to daily intervals (1 day) as data lookups are typically performed within a single day.
-    *   Set a default data TTL of 1 year.
-    *   Adjusted column data types to optimize disk space usage.
-    *   **Added ASN Database Integration:** Included a script to convert ASN databases (e.g., from CSV integer ranges) into CIDR format. Provides configuration examples for loading this data into a ClickHouse IP Trie dictionary for efficient ASN lookups during queries.
-    *   **Low-RAM ClickHouse Configuration Support:** Included example configurations for running ClickHouse effectively on servers with limited RAM resources.
-*   **Enhanced Logging:**
-    *   Increased the verbosity and detail of logging messages for better monitoring and troubleshooting.
-*   **Deferred Protocol Resolution:**
-    *   Removed protocol name resolution (e.g., mapping number `6` to 'TCP') from the data ingestion script. This significantly reduces database storage requirements.
-    *   Protocol resolution is now handled dynamically within the web interface or analysis tools (like Grafana) when querying and displaying data.
-*   **[Grafana Integration:](grafana/README.md)**
-    *   **Data Integrity Alerts:** Configured Grafana alerts to monitor NetFlow data integrity (e.g., detecting missing time intervals).
-    *   **Comprehensive Dashboard:** Added a Grafana dashboard featuring:
-        *   Database and partition (days) size and date monitoring.
-        *   NetFlow data continuity checks (verifying minute-by-minute data presence).
-        *   Top ASN organizations by traffic volume.
-        *   ASN traffic trends and comparisons over time.
-        *   Protocol distribution statistics.
-        *   Anomaly Detection Panels including:
-            *   Internal host-to-host communication monitoring.
-            *   Potential DNS flood indicators.
-            *   Port scanning detection.
-            *   Top source/destination IP addresses.
-            *   Hosts with a high percentage of small packets (potential latency indicator).
-            *   Top flows by average speed.
-*   **[Web Interface:](web/README.md)**
-    *   Added a web-based user interface for querying, viewing, and analyzing the NetFlow data stored in ClickHouse.
-*   **NetFlow Data Utilities:**
-    *   **NetFlow v5 to v9 Conversion:** Included a script for converting legacy NetFlow v5 data to NetFlow v9 format, useful for processing archived logs.
-    *   **Data Integrity Check Scripts:** Script (for `cron` jobs) to periodically check for missing minute intervals or other potential time gaps in the ClickHouse database, complementing the Grafana dashboard checks.
-*   **Optimization:**
-    *   Transition CSV to Parquet conversion from Pyarrow to Polars for performance (Polars was 4.31x faster on my data).
-*   **Minor Fixes:**
-    *   Incorporated various minor bug fixes and code improvements throughout the system.
 ---
 
 ## Introduction
-The [nfdump](https://github.com/phaag/nfdump) / [nfsen](https://github.com/phaag/nfsen) combination is widely used to collect (nfdump), analyze (nfdump) and visualize (nfsen) network traffic. 
-Once setup properly it really helps network and/or security teams in their daily work. 
-Nfsen provides a nice graphical view on network data and allows you to drill down in the data for analysis.
 
-One drawback - at least if used for security analysis - is that it is very slow if you want to analyze historical data over longer periods of time. 
-For example: if it turns out at some point that a specific IP address is connected to an 'evil actor', you would like to find out if there has been contact with that IP address over the past X days, weeks or even months. 
+The [nfdump](https://github.com/phaag/nfdump) / [nfsen](https://github.com/phaag/nfsen) combination is widely used to collect, analyze, and visualize network traffic. Once set up properly, it works well for day-to-day network and security operations.
 
-But analyzing historical data in those cases with a specific nfdump filter/profile is painfully slow, even with the newer (multi-threaded) version of the toolset. 
-This is **not** because of a design flaw in nfdump, but simply because nfdump/nfsen combo was never designed with that specific use case in mind. The way it works is by aggregating and filtering data as it comes in and storing the results of those, ready for you to view and analyze.  
+One limitation, especially for security investigations, is that querying historical data over weeks or months with nfdump filters becomes slow—even with newer multi-threaded builds. This is not a flaw in nfdump itself; it just wasn't built for full-scan ad-hoc lookups across large archives. However, once you know the exact time window where an IP appeared, nfdump/nfsen can drill down into that slice very quickly.
 
-But if you *know* where to look (or better: *when*), then you can use nfdump to home in on that specific timeslice and use nfsen again to visualize/analyze further. Even if you then do need further filtering to drill down, the filtering will be that much quicker because the 'window' (amount of data to process) is already much much smaller!
-
-The question then quickly becomes: is there a better way to hunt down appearances of specific IP address(es) in netflow data so that we can 'target' those time windows with nfdump? 
-
-This of course is analogous to finding a needle in a haystack; which is exactly what an analytical database is designed to do: processing large volumes of data either for analysis or for finding specific occurrences. 
-In order to do that you need to have the relevant data in an analytical database to start with, which is where nfdump2clickhouse comes in!
-
-It is obvious from the name that [clickhouse](https://clickhouse.com/#getting_started) is the analytical database of choice. Simply because it is easy to install (or dockerize) on a fairly standard (but preferably big and powerful) VM or machine, without the need to setup and manage entire clusters; as some other big(gish) data 'solutions' will have you do (which seems rather silly and over the top if the only goal is to be able to pinpoint timeframes for further analysis). 
+Storing flow metadata in an analytical database like [ClickHouse](https://clickhouse.com/#getting_started) solves that lookup problem. ClickHouse is straightforward to run on a single beefy server or VM without setting up a complex distributed cluster.
 
 ## What it does
 
-**nfdump2clickhouse converts raw flow data (nfcapd files) as they come in, into parquet files and inserts those into clickhouse.**  
-Just the raw data without aggregation or filtering. No more, no less. That is it. 
+nfdump2clickhouse watches directories for newly rotated `nfcapd` files (`nfcapd.YYYYMMDDHHMM`), waits until the file stops changing, and streams its flow records directly into ClickHouse without aggregation or filtering.
 
-The image below (adapted from a [paper describing the principe of operation of nfdump tools](https://www.first.org/resources/papers/conference2006/haag-peter-papers.pdf)), shows the relationship between nfdump/nfcapd, nfdump2clickhouse and clickhouse:
+The general flow (adapted from [Peter Haag's nfdump paper](https://www.first.org/resources/papers/conference2006/haag-peter-papers.pdf)) is:
 
-* **nfcapd** receives the netflow input streams from the various sources (*ident1* through *ident3* in the figure) and stores them on disk. It does this in a time based fashion by rotating and renaming the output file every  n minutes (typically 5 minutes) and renaming the output file with the time stamp (*YYYYMMddhhmm*) of the interval. So a file named **nfcapd.202305081205** contains data from the 8th of May 2023 12:05 onwards (for 5 minutes, so data until 12:09:59).
+* `nfcapd` receives NetFlow/IPFIX streams from exporters, buffers them, and rotates/renames the file every N minutes (typically 5 or 15 minutes) to `nfcapd.YYYYMMDDHHMM`.
+* `nfdump2clickhouse` detects the new/renamed file via `inotify`, verifies that its `mtime` is stable, and pipes it through `nfcapd2rowbin` straight into `clickhouse-client` using `FORMAT RowBinary`.
 
-* **nfdump2clickhouse** watches the directories where the nfcapd files are stored for these rotations (renaming actions) and converts those freshly stored files. First to CSV format (using nfdump) and subsequently to parquet format. It then invokes the clickhouse-client to ingest the resulting parquet file into the clickhouse database.
+![nfdump2parquet process](n2c-process.png) *(Note: the diagram shows the legacy Parquet pipeline; current versions stream `RowBinary` directly without intermediate CSV or Parquet files.)*
 
-![nfdump2parquet process](n2c-process.png)
+Only the relevant fields are extracted and stored:
 
-Only the fields from the netflow records that are relevant for the goal are converted and ingested into clickhouse. These are listed below, with their data type in the clickhouse database:
+**Original upstream table:**
 
-**Original table:**
-
-| *name*  | *description*                                                                                     | *data type* |
-|---------|---------------------------------------------------------------------------------------------------|-------------|
-| ts      | Start time of the flow                                                                            | DateTime    |
-| te      | End time of the flow                                                                              | DateTime    |
-| sa      | Source IP address                                                                                 | String      |
-| da      | Destination IP address                                                                            | String      |
-| sp      | Source port                                                                                       | UInt16      |
-| dp      | Destination port                                                                                  | UInt16      |
-| pr      | Protocol (e.g. 'TCP' or 'UDP')                                                                    | String      |
-| flg     | Flags (if pr is 'TCP')                                                                            | String      |
-| ipkt    | Number of packets in this flow                                                                    | UInt64      |
-| ibyt    | Number of bytes in this flow                                                                      | UInt64      |
-| smk     | Source mask                                                                                       | UInt8       |
-| dmk     | Destination mask                                                                                  | UInt8       |
-| ra      | IP address of the router/network device that exported this flow information                       | String      |
-| in      | Input interface number                                                                            | UInt16      |
-| out     | Output interface number                                                                           | UInt16      |
-| sas     | Source AS number                                                                                  | UInt16      |
-| das     | Destination AS number                                                                             | UInt16      |
-| exid    | Exporter id                                                                                       | UInt16      |
-| flowsrc | Additional label added by nfdump2clickhouse. <br/>Can be set in the config file per flow exporter | String      |
+| name | description | data type |
+|---|---|---|
+| ts | Start time of the flow | DateTime |
+| te | End time of the flow | DateTime |
+| sa | Source IP address | String |
+| da | Destination IP address | String |
+| sp | Source port | UInt16 |
+| dp | Destination port | UInt16 |
+| pr | Protocol (e.g. 'TCP' or 'UDP') | String |
+| flg | Flags (if pr is 'TCP') | String |
+| ipkt | Number of packets in this flow | UInt64 |
+| ibyt | Number of bytes in this flow | UInt64 |
+| smk | Source mask | UInt8 |
+| dmk | Destination mask | UInt8 |
+| ra | IP address of the exporting router/device | String |
+| in | Input interface number | UInt16 |
+| out | Output interface number | UInt16 |
+| sas | Source AS number | UInt16 |
+| das | Destination AS number | UInt16 |
+| exid | Exporter id | UInt16 |
+| flowsrc | Label added by nfdump2clickhouse per exporter | String |
 
 **Fork table:**
-| *name*  | *description*                                                                                     | *data type* |
-|---------|---------------------------------------------------------------------------------------------------|-------------|
-| ts      | Start time of the flow                                                                            | DateTime    |
-| te      | End time of the flow                                                                              | DateTime    |
-| sa      | Source IP address                                                                                 | IPv4        |
-| da      | Destination IP address                                                                            | IPv4        |
-| sp      | Source port                                                                                       | UInt16      |
-| dp      | Destination port                                                                                  | UInt16      |
-| pr      | Protocol (e.g. 'TCP' or 'UDP')                                                                    | UInt8       |
-| ipkt    | Number of packets in this flow                                                                    | UInt64      |
-| ibyt    | Number of bytes in this flow                                                                      | UInt64      |
-| nsa     | Nat event address                                                                                 | IPv4        |
-| in      | Input interface number                                                                            | UInt16      |
-| out     | Output interface number                                                                           | UInt16      |
-| exid    | Exporter id                                                                                       | UInt16      |
-| flowsrc | Additional label added by nfdump2clickhouse. <br/>Can be set in the config file per flow exporter | UInt16      |
 
-Please be aware that since the conversion takes place directly from the nfcapd files stored (before any aggregation and/or filtering), this means that flows are 'one-sided'; so a connection between a webbrowser X and a webserver Y will show up as two flows: one with IP address and port of X as a source and those of Y as a destination, and one flow that covers the other way around. This is also why the *opkt* and *obyt* fields from netflow records aren't stored, since they will always be zero because of this.
+| name | description | data type |
+|---|---|---|
+| ts | Start time of the flow (or NAT event time) | DateTime |
+| te | End time of the flow (or NAT event time) | DateTime |
+| sa | Source IP address | IPv4 |
+| da | Destination IP address | IPv4 |
+| sp | Source port | UInt16 |
+| dp | Destination port | UInt16 |
+| pr | Protocol number | UInt8 |
+| ipkt | Number of packets in this flow | UInt64 |
+| ibyt | Number of bytes in this flow | UInt64 |
+| nsa | NAT translated source IP address | IPv4 |
+| in | Input interface number | UInt16 |
+| out | Output interface number | UInt16 |
+| exid | Exporter id | UInt16 |
+| flowsrc | Numeric label (`0..65535`) set by config section name | UInt16 |
 
-In practice this is not a problem, since the purpose is to identify timeframes where communication with a malicious host has taken place. So if you know that some external IP address was abused as a C2 server in a specific timeframe (say last month), you can simply search for all source IP addresses of flows that have that IP address as a destination within the last month.    
+Because flows are read directly from `nfcapd` before any aggregation, each flow is one-sided: a connection between host X and server Y creates two separate records (one in each direction). This is why `opkt` and `obyt` are omitted.
 
 ### Storage requirements
 
-To get a rough estimate of the amount of space you need to reserve, the rule of thumb is that 1 billion flows take roughly 25GB of disk space (40 million flows/GB).
+With the current schema (`ZSTD(3)` / `T64+ZSTD(1)` / `DoubleDelta+LZ4` codecs and the `idx_nsa` bloom filter), ClickHouse achieves an average compression ratio of ~5.2x over the 49-byte raw row size (compared to ~25 GB per billion flows with the older schema). As a rule of thumb, 1 billion flows take roughly 8.7 GiB (~9.3 GB) of disk space, or around 115 million flows per GiB (~107 million flows per GB).
 
-As an example: if your network produces 2 billion (2000 million) flows per day on average, and you want to store 90 days worth of flows, that would work out as (2000/40) x 90 = 4500GB (roughly 4.5TB, assume 5TB to be on the safe side)
+For example, if your network produces 2 billion (2000 million) flows per day on average and you want to store 90 days worth of flows, that works out to `(2000 / 115) * 90 ≈ 1565 GiB` (~1.53 TiB, or ~1.7 TB). Plan for around 2 TB to leave headroom for background partition merges.
 
 ### Caveats
-Only works on linux. 
 
-Tested on debian and ubuntu.
+* Linux only (tested on Debian and Ubuntu).
+* `nfdump2clickhouse` needs local filesystem access to the `nfcapd` files, though ClickHouse itself can run on a remote server (specified via `ch_host`).
+* If you want to keep collection separate from your main NetFlow box, you can replicate incoming NetFlow streams using [samplicator](https://github.com/sleinen/samplicator) to a dedicated host running `nfcapd` with short local retention.
 
-The way it is setup now means that the nfdump toolset and netflow data need to be on the same machine as nfdump2clickhouse. In practice this need not be a problem if your netflow machine is already big and beefy enough. 
-
-If it needs to be on a separate machine, you can most likely change the invocation of 'clickhouse-client' to connect to a clickhouse database on another server. 
-
-Alternatively you can use a tool such as [samplicator](https://github.com/sleinen/samplicator) to duplicate/reflect netflow stream(s) to multiple destinations, one to your normal setup and one to the new machine specifically for this purpose. Of course then the netflow data needs to be processed by nfdump on the new machine as well, but without the need to store/keep the historical netflow data.
+---
 
 # Setting up
 
 ## Requirements
 
-### nfdump (version)
-The nfdump toolchain needs to be installed, which should be no problem when everything is running on the same (netflow processing) machine anyway. 
+### nfdump / nfcapd
 
-Nfdump is used by nfdump2clickhouse for the first step in converting nfcapd files to parquet: exporting nfcapd files to CSV format. But how nfcapd exports to CSV depends on the version. You can get the version by typing:
-```commandline
-nfdump -V
-```
+`nfcapd` (from the nfdump suite) is needed to collect flows and write `nfcapd.YYYYMMDDHHMM` files. Unlike earlier versions of this tool, `nfdump2clickhouse` no longer invokes the `nfdump` CLI to export CSV—reading is handled directly by `nfcapd2rowbin` (supports `nffile` layout v2 with `zstd`, `lz4`, or uncompressed blocks, and `nfxV3` records produced by nfdump 1.7.x).
 
-#### versions <= 1.7.4
-For nfdump releases up to (and including) 1.7.4 simply setting the output format to csv (`-o csv`) will export *all* fields into CSV. This is the default working mode assumed by nfdump2clickhouse, so nothing needs to be done in this case.
+### ClickHouse
 
-#### versions >1.7.4 (or compiled from source)
-For versions newer than 1.7.4 (currently only relevant if you compile/install directly from the [nfdump repository](https://github.com/phaag/nfdump)) the default CSV output will only export a limited number of fields. This in turn means that processing this CSV fails since it contains fewer columns than expected. 
-Luckily the newer version also adds the ability to specify *which* fields to include in the CSV output (older versions don't support this). 
-
-To indicate nfdump2clickhouse that it should specifically state the fields to be exported into CSV, the `-u` argument needs to be added if invoking nfdump2clickhouse directly from the command line (without config file) or the line `use_fmt=True` to the config file in the DEFAULT section (see also the provided conf.default example).
-
-### Clickhouse
 #### Server
+You can run ClickHouse via Docker (`docker compose up -d` if using the provided compose setup) or install it natively using the [official ClickHouse instructions](https://clickhouse.com/docs/en/install/#self-managed-install).
 
-The quickest, easiest and preferred way - if you have [docker engine installed from the docker repositories](https://docs.docker.com/engine/install/debian/) - is to spin up a clickhouse docker container by issuing a ``docker compose up -d`` command in this directory. The resulting clickhouse instance will have no password set, but it is only reachable from the localhost. It will also be automatically restarted after reboot.
-
-If you really do want to install clickhouse directly on your machine, you can follow the [setup instructions](https://clickhouse.com/docs/en/install/#self-managed-install) at [clickhouse.com](https://clickhouse.com/) to setup a clickhouse server. Note that by default nfdump2clickhouse assumes that the default user can be used without password, so wither ensure this is the case, or provide a user name and password. The user needs to have enough permissions to create the database and table and to insert data into that table.
-
-If clickhouse is running on another machine then the host (name or IP) can be provided in the configuration file or on the command line.
+By default, `nfdump2clickhouse` assumes the `default` user with no password on `localhost`, or whichever credentials/host you configure in `nfdump2clickhouse.conf`. The user needs permissions to create databases/tables and insert data.
 
 #### Client
-nfdump2clickhouse uses clickhouse-client to interact with the clickhouse database. 
+`nfdump2clickhouse` uses `clickhouse-client` to create tables and ingest `RowBinary` streams.
 
-**!!!Do NOT install clickhouse-client from your distros' repositories. That version is *too old* to work!!!**
-Follow the [instructions](https://clickhouse.com/docs/en/install/#available-installation-options) to install from DEB or RPM packages, but only install the client package (e.g. ``sudo apt-get install -y clickhouse-client``).
-
-
-If you have the server (container) running, the client can be started with ``clickhouse-client`` and should connect to the clickhouse server automatically if it is running on the same machine. If it is running on another machine check that you can reach it with the clickhouse-client by specifying the hostname (or IP) with the `--host` option. 
-
+Do not install `clickhouse-client` from old distribution repositories—use the official ClickHouse APT/RPM repository instead (e.g., `sudo apt-get install -y clickhouse-client`).
 
 #### Creating the database and table
-Is done automatically by nfdump2clickhouse itself.
+Databases and tables are created automatically on startup (or lazily when ClickHouse becomes available) using `schema.sql`. You can edit `schema.sql` or point `ch_schema_file` to a custom `.sql` file without modifying Python code.
 
-## nfdump2clickhouse
-
-### Python virtual environment
-Create a Python virtual environment by issuing the following commands from the base directory of nfdump2clickhouse:
-```
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-```
-*Note: You might get an error message at the first step. In which case the venv python package is not installed yet. In that case install it first by doing:*
-```commandline
-sudo apt install python3-venv 
-```
-*Then follow the steps for creating the virtual environment again*
-
-*Note: If polars is complaining about unsupported processor instructions(for legacy processors), install the lts version:*
-```commandline
-source venv/bin/activate
-pip uninstall polars
-pip install polars-lts-cpu
-```
-
-### Testing
-
-Activate the virtual environment by running:
-```commandline
-source /venv/bin/activate
-```
-
-Executing nfdump2clickhouse.py without arguments gives the list of options
-```c
-./nfdump2clickhouse.py 
-
-Error: No basedir or imports provided. Provide either a basedir, imports or a configuration file
-
-usage: nfdump2clickhouse.py [-h] [-b basedir] [-d database.table] [--host host] [-u user] [-p password] [-j # of workers] [-f flowsrc]
-                            [-c config file] [-l log file] [-i IMPORTS [IMPORTS ...]] [-n] [--debug] [-V]
-
-Watches a directory (and its subdirectories) for new nfcapd files appearing,
- converts them to parquet and inserts into clickhouse.
-
-Only files named 'nfcapd.YYYYMMDDHHMM' are picked up, thereby effectively ignoring files currently being generated by the nfdump tools.
-
-options:
-  -h, --help            show this help message and exit
-  -b basedir            Base directory to watch for nfdump files
-  -d database.table     Database and table to use, specified as <db>.<table>.
-                        Default is test.testflows if not specified
-  --host host           Clickhouse hostname.
-                        Default is localhost
-  -u user, --user user  Username for clickhouse-client to use for authenticating to clickhouse.
-                        Default is not to use any username (equal to the 'default' user)
-  -p password, --password password
-                        Password for clickhouse-client to use for authenticating to clickhouse.
-                        Default is not to use any password (the default user is passwordless)
-  -j # of workers       Number of workers (processes) to start for conversion.
-                        Defaults to 1 if not specified.
-  -f flowsrc            Additional flowsrc name stored in the flowsrc column
-  -c config file        load config from this file. 
-                        If a config file is specified then all
-                        other command line options are ignored
-  -l log file           Log to the specified file instead
-                        of logging to console.
-  -i IMPORTS [IMPORTS ...], --import IMPORTS [IMPORTS ...]
-                        nfcapd file(s) to convert and import, globbing supported
-  -n                    nfdump version newer than 1.7.4 use a different default csv output format
-                        in which case a format string must be used for conversion to csv.
-                        If you get errors along the lines of:
-                        'ERROR - CSV parse error: Expected 48 columns, got 10'
-                        try again with this argument supplied.
-  --debug               show debug output
-  -V, --version         print version and exit
-```
-
-The way of running nfdump2clickhouse in normal operation is as a service and with a config file, but for testing basic operation you can specify a (one) directory to watch from the command line, optionally providing a database and table and/or flowsrc name as well.
-For basic testing simply provide a directory to watch (where nfcapd files are stored) from the command line, e.g.:
-
-```
-./nfdump2clickhouse.py -b /data/live/router1
-```
-For nfdump version > 1.7.4 use:
-```
-./nfdump2clickhouse.py -b /data/live/router1 -n
-```
-
-This creates a test database (named 'test' appropriately) and a flows table called 'testflows'.
-At the next rotation of nfdump, you should see logging appear that converts the new nfcapd file and inserts it into the database.  
-
-Shut down nfdump2clickhouse by pressing Ctrl+C.
-
-### Configuration
-You need to specify the directories to watch and the database and table to use in the nfdump2clickhouse.conf file, see the .default example provided. e.g.:
-
-```
-[DEFAULT]
-# By default watch.py logs to console.
-# Specify a log file to log to file instead
-logfile=/var/log/nfdump2clickhouse.log
-
-# Default db.table to insert it into clickhouse
-# Note you can specify different tables per watchdir!
-# All created automatically
-ch_table=nfsen.flows
-
-# TTL in days, older flows are automatically removed
-# Defaults to 90 if unspecified
-ch_ttl=30
-
-# If your nfdump version is newer than 1.7.4
-#use_fmt=True
-
-[1]
-watchdir=watch
-#temp_dir=/mnt/tmpfs/
-#stability_delay_seconds = 10
-#stability_max_checks = 15
-#stability_check_interval_seconds = 2.0  
-# Normally one process per watch should be sufficient.
-# If conversion takes longer than rotation time (normally 5 minutes)
-# then you can specify the numbers of workers for this watch explicitly
-#workers=2
-#
-#[2]
-#watchdir=/nfsen/partition-data/live/router2
-#ch_table=nfsen_alt.flows2
-```
-The name of the config section is used as the 'flowsrc' value for every flow ingested into the database from that watch. So in the above example, all flows coming from the ``watch`` directory will have a flowsrc value of 'router1'.
-
-The default is to have one flows table where flows from all sources are stored. If you have a special use case for storing flows separately for each source, then you can specify a different database and table to use in each section.
-
-By default flows are stored for 90 days. More specifically this means that all flows that have a 'te' value that is more than 90 days ago will be deleted automatically by clickhouse.
-You can specify a different TTL by setting ch_ttl to a different value (as shown in the example above). This makes it easier to comply with GDPR requirements, but only if you choose your TTL wisely of course. 
-
-### Installing as service
-
-Although you can start nfdump2clickhouse by hand, installing it as a service is preferred for normal operations as it ensures it is started automatically if you need to reboot.
-
-Simply invoke the install script with sudo:
-```
-sudo ./install.sh
-```
-
-This will install and start the service.
-You can ensure the service is running by checking the log file specified in the config file or by running 
-```commandline
-systemctl status nfdump2clickhouse
-```
-
-View color logs (INFO/ERROR/DEBUG)
-```commandline
-journalctl -f -u nfdump2clickhouse --output=cat
-```
+---
 
 ## `nfcapd2rowbin` — Native ClickHouse `RowBinary` Converter
 
-`nfcapd2rowbin` is a lightweight Rust CLI utility that directly reads binary `nfcapd` files (`nffile` v2 layout, `nfxV3` records, supporting `zstd`, `lz4`, and uncompressed blocks), decompresses data blocks in parallel using `rayon`, and streams ClickHouse `RowBinary` records directly to `stdout`.
+`nfcapd2rowbin` is a small Rust CLI utility that reads binary `nfcapd` files directly, decompresses blocks in parallel via `rayon`, and streams ClickHouse `RowBinary` rows (49 bytes per record) to `stdout`.
 
-It also supports text verification modes (`--csv`, `--limit N`) and conversion metrics (`--stats`), and builds as a standalone static binary via Docker without installing a Rust toolchain on the host.
-
----
-
-### What It Replaces & Problems Solved
-
-Previously, the ingestion pipeline worked as follows:
-`nfdump -o csv` → temporary `.csv` → `Polars` → temporary `.parquet` → `clickhouse-client`
-
-`nfcapd2rowbin` replaces **the entire `nfdump` + `Polars` + temporary-file stage**, streaming binary rows directly into `clickhouse-client` over a pipe:
+It replaces the old `nfdump -o csv` -> temporary CSV -> `Polars` -> temporary Parquet chain with a direct pipe:
 `nfcapd2rowbin | clickhouse-client FORMAT RowBinary`
 
-**Key problems solved:**
-- **Eliminates single-threaded text serialization:** `nfcapd` already stores fields in binary form; `nfcapd2rowbin` avoids formatting millions of rows into gigabytes of CSV text and parsing them back in Polars.
-- **Zero temporary files (CSV/Parquet):** uses **0 bytes** of disk / `tmpfs` / `zram` I/O and eliminates the risk of running out of RAM/disk due to orphaned temp files after crashes or restarts.
-- **Fixes high memory retention:** drops worker RSS memory usage from ~3.2 GB (Polars/`jemalloc` arenas) down to **< 80 MB**.
+Why this was built:
+* Avoids single-threaded text formatting in `nfdump` and parsing gigabytes of CSV back into binary in Python/Polars.
+* Uses zero temporary storage (0 bytes written to disk, `tmpfs`, or `zram`), preventing leftover temp files from filling RAM after crashes or service restarts.
+* Keeps worker memory usage under ~80 MB RSS instead of the ~3.2 GB previously retained by Polars/jemalloc.
 
----
+Measured on ~15–19M flow files (stored on HDD):
 
-### Performance Gains (Measured on ~15–19M Flow Files with HDD)
-
-| Stage | Before (`nfdump` + `Polars`) | After (`nfcapd2rowbin`) | Improvement |
+| Stage | Before (nfdump + Polars) | After (nfcapd2rowbin) | Improvement |
 |---|---|---|---|
-| Data conversion / prep | 68 – 99s | < 7.3s (streamed) | **> 10x faster** (~90% reduction) |
-| End-to-end ClickHouse ingestion | 84 – 119s | 14 – 26s | **~4x faster** (~75% reduction) |
-| Temporary storage (`tmpfs` / `zram`) | Several GB per file | **0 bytes** | Completely eliminated |
-| Worker memory footprint (RSS) | Up to ~3.2 GB | **~40–80 MB** | **~40x lower** |
+| Data conversion / prep | 68 – 99s | < 7.3s (streamed) | > 10x faster (~90% less) |
+| End-to-end CH ingestion | 84 – 119s | 14 – 26s | ~4x faster (~75% less) |
+| Temp storage (tmpfs/zram) | Several GB per file | 0 bytes | Eliminated |
+| Worker RSS memory | Up to ~3.2 GB | ~40–80 MB | ~40x lower |
 
----
+### Building `nfcapd2rowbin`
 
-### Exported Fields & Data Types
+You do not need to install Rust on the host. Build a static `musl` binary in one step using Docker BuildKit:
 
-`nfcapd2rowbin` exports a **strictly fixed schema of 14 fields** (exactly **49 bytes** per `RowBinary` row). All other `nfdump` V3 extensions (IPv6, MAC, VLAN, AS, MPLS, payload, etc.) are skipped.
+```bash
+cd /opt/nfcapd2rowbin
+DOCKER_BUILDKIT=1 docker build --network=host --output=. .
+```
+
+This leaves the compiled `./nfcapd2rowbin` binary in the current directory. You can verify its output against `nfdump` using `--csv --limit 10` or benchmark it with `--stats > /dev/null`.
+
+### Exported fields and modifying them
+
+`nfcapd2rowbin` exports a fixed 14-field layout (49 bytes per `RowBinary` row) and skips other V3 extensions (IPv6, VLAN, MAC, AS, MPLS, payload, etc.):
 
 | # | Column | ClickHouse Type | Size | Source in `nfcapd` (`nfxV3`) |
 |---|---|---|---|---|
@@ -406,66 +197,166 @@ Previously, the ingestion pipeline worked as follows:
 | 13 | `exid` | `UInt16` | 2 B | `recordHeaderV3.exporterID` |
 | 14 | `flowsrc` | `UInt16` | 2 B | CLI `--flowsrc` flag (config section ID) |
 
+Because `RowBinary` is a headerless raw byte stream, the field list is defined in code rather than a runtime config. To add, remove, or reorder fields, update these three places together:
+1. `nfcapd2rowbin/src/main.rs`: extension ID constants (`EX_*_ID` from `nfxV3.h`), `FlowRow`, `ROW_BYTES`, `parse_v3_record()`, and `parse_payload()`, then rebuild the binary with Docker.
+2. `nfdump2clickhouse.py`: column list in `insert_query` inside `_run_pipe_once()`.
+3. `schema.sql`: matching column definitions in `CREATE TABLE`.
+
 ---
 
-### Adding or Modifying Fields
+## nfdump2clickhouse Setup
 
-For maximum throughput, the field layout is hardcoded rather than driven by a runtime config—ClickHouse `RowBinary` is a headerless raw byte stream with fixed column order.
+### Python virtual environment
+Create a Python virtual environment from the project directory (`watchdog` is the only Python dependency):
 
-To add, remove, or reorder fields, update the following **3 places** in sync:
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
 
-1. **`nfcapd2rowbin/src/main.rs`:**
-   - Extension ID constants (`EX_*_ID` from `nfxV3.h`), the `FlowRow` struct, and `ROW_BYTES`
-   - Binary element decoding in `parse_v3_record()` (`match el_type`)
-   - Output serialization order in `parse_payload()` (and `--csv` formatting if used)
-   - Rebuild the static binary:
-     ```bash
-     DOCKER_BUILDKIT=1 docker build --network=host --output=. .
-     ```
-2. **`nfdump2clickhouse.py`:**
-   - The column list in `insert_query` inside `_run_pipe_once()` (must match the exact byte order written by `parse_payload()`).
-3. **`schema.sql`:**
-   - Matching column names and ClickHouse data types in `CREATE TABLE`.
+If `python3 -m venv` fails on Debian/Ubuntu, install `python3-venv` first (`sudo apt install python3-venv`).
 
+### Testing
+
+Run `./nfdump2clickhouse.py -h` to see all available options:
+
+```text
+usage: nfdump2clickhouse.py [-h] [-b basedir] [-d database.table] [--host host] [-u user] [-p password] [-j # of workers] [-f flowsrc]
+                            [-c config file] [-l log file] [-i IMPORTS [IMPORTS ...]] [-n] [--converter-bin path] [--threads N]
+                            [--schema-file path] [--ch-max-retries N] [--ch-retry-delay sec] [--ch-retry-max-delay sec]
+                            [--debug] [--status] [-V]
+
+options:
+  -h, --help                show this help message and exit
+  -b basedir                Base directory to watch for nfdump files
+  -d database.table         ClickHouse <db>.<table> (default: test.testflows)
+  --host host               ClickHouse hostname (default: localhost)
+  -u user, --user user      ClickHouse username
+  -p password, --password password
+                            ClickHouse password
+  -j # of workers           Number of concurrent files to process (default: 1)
+  -f flowsrc                flowsrc integer id (default: 0)
+  -c config file            Load config from this file
+  -l log file               Log to file
+  -i IMPORTS [...], --import IMPORTS [...]
+                            nfcapd file(s) to convert and import
+  --converter-bin path      Path to nfcapd2rowbin (default: /opt/nfcapd2rowbin/nfcapd2rowbin)
+  --threads N               Threads per nfcapd2rowbin process (default: 4)
+  --schema-file path        SQL file for DB/table creation (default: schema.sql)
+  --ch-max-retries N        Max ClickHouse retries per file (0 = unlimited, default: 0)
+  --ch-retry-delay sec      Initial retry delay in seconds (default: 5)
+  --ch-retry-max-delay sec  Max retry delay in seconds (default: 60)
+  --debug                   Show debug output
+  --status                  Report live dynamic status to systemd (Status: line) or console
+  -V, --version             Print version and exit
+```
+
+For quick CLI testing on a directory:
+```bash
+./nfdump2clickhouse.py -b /data/live/router1 -f 1
+```
+This creates `test.testflows` and processes new files as `nfcapd` rotates them. Press `Ctrl+C` to stop.
+
+### Configuration
+
+For normal operation, use a configuration file (see `nfdump2clickhouse.conf.example`):
+
+```ini
+[DEFAULT]
+# Log to file instead of console/journald (leave commented when using systemd + --status)
+#logfile=/var/log/nfdump2clickhouse.log
+
+ch_table=nfdump.flows
+ch_ttl=365
+#ch_host=localhost
+ch_user=default
+#ch_password=your_password_here
+#ch_schema_file=/opt/nfdump2clickhouse/schema.sql
+
+converter_bin=/opt/nfcapd2rowbin/nfcapd2rowbin
+converter_threads=4
+
+# Retry indefinitely (0) on transient ClickHouse errors
+ch_max_retries=0
+ch_retry_initial_delay=5
+ch_retry_max_delay=60
+
+[1]
+watchdir=/var/cache/nfdump
+stability_delay_seconds=10
+stability_max_checks=15
+stability_check_interval_seconds=2.0
+workers=1
+```
+
+Each watch section name must be an integer (`0..65535`) and is stored in the `flowsrc` column for all records coming from that directory. In the example above, flows from `/var/cache/nfdump` get `flowsrc = 1`.
+
+By default, flows are stored in one shared table with a 365-day TTL (`te + toIntervalDay(ch_ttl)`), after which expired partitions/rows are removed automatically by ClickHouse. You can override `ch_table`, `ch_ttl`, `ch_user`, `ch_password`, or `ch_schema_file` per watch section if needed.
+
+### Installing as a service
+
+Run the install script with sudo:
+```bash
+sudo ./install.sh
+```
+
+If using `--status` for live progress updates in `systemctl status`, make sure the systemd unit uses `Type=notify`:
+```ini
+[Service]
+Type=notify
+ExecStart=/opt/nfdump2clickhouse/venv/bin/python /opt/nfdump2clickhouse/nfdump2clickhouse.py -c /usr/local/etc/nfdump2clickhouse.conf --status
+```
+
+Check status and logs:
+```bash
+systemctl status nfdump2clickhouse
+journalctl -f -u nfdump2clickhouse --output=cat
+```
+
+---
 
 ## Example queries
 
-If you are familiar with SQL you should have no trouble querying the database for relevant data, for help and clickhouse SQL specifics you can consult their [documentation](https://clickhouse.com/docs/en/sql-reference).
+See the [ClickHouse SQL reference](https://clickhouse.com/docs/en/sql-reference) for full syntax details. Below are some common queries (assuming `use nfdump;`):
 
-Below are some example queries to get started. These assume you are using the relevant database ('nfsen' by default), which you can select in the clickhouse-client with ``` use nfsen; ```
+Find all flows starting after `2024-01-01` with destination IP `1.2.3.4` and destination port `100`:
+```sql
+SELECT * FROM flows WHERE ts > '2024-01-01' AND da = '1.2.3.4' AND dp = 100;
+```
 
-*Find all flows starting after 2024-01-01 with a destination IP 1.2.3.4 and destination port 100:*
+Find flows from subnet `4.3.2.0/24` to `1.2.3.4:100`:
+```sql
+SELECT * FROM flows WHERE ts > '2024-01-01' AND isIPAddressInRange(sa, '4.3.2.0/24') AND da = '1.2.3.4' AND dp = 100;
+```
 
-``` select * from flows where ts>'2024-01-01' and da='1.2.3.4' and dp=100;```
+Find flows to either `1.2.3.4` or `10.11.12.13` on port `100`:
+```sql
+SELECT * FROM flows WHERE ts > '2024-01-01' AND da IN ('1.2.3.4', '10.11.12.13') AND dp = 100;
+```
 
-*Find all flows starting after 2024-01-01 coming from network 4.3.2.0/24, with destination IP 1.2.3.4 and destination port 100:*
+Delete selected rows from a partition:
+```sql
+DELETE FROM nfdump.flows IN PARTITION '20241119' WHERE ts <= toDateTime('2024-11-19 23:30:00');
+```
 
-``` select * from flows where ts>'2024-01-01' and isIPAddressInRange(sa, '4.3.2.0/24') and da='1.2.3.4' and dp=100;```
+Deduplicate a partition (for example, after re-importing overlapping data):
+```sql
+OPTIMIZE TABLE nfdump.flows PARTITION '20241119' DEDUPLICATE;
+```
 
-*Find all flows starting after 2024-01-01 with a destination IP either 1.2.3.4 or 10.11.12.13 and destination port 100:*
-
-``` select * from flows where ts>'2024-01-01' and da in ('1.2.3.4', '10.11.12.13') and dp=100;```
-
-*Soft deletion of selected rows from a partition*
-
-``` DELETE FROM nfdump.flows IN PARTITION '20241119' WHERE ts <= toDateTime('2024-11-19 23:30:00');```
-
-*Deletion of duplicates, e.g. when re-inserting data.*
-
-``` OPTIMIZE TABLE nfdump.flows PARTITION '20241119' DEDUPLICATE;```
+---
 
 ## Utils instructions
 
+Check whether all data for a day has been written to ClickHouse (warns on missing intervals):
+```bash
+./check_days.sh                     # Check today and yesterday
+./check_days.sh 2025-04-15          # Check a specific day
+./check_days.sh [date] [output_dir] # Output to file
+```
 
-Checks whether all data has been written to the database.
-If there was a problem with clickhouse or nfcapd and some data is missing, the script will inform about it.
-
-```
-./check_days.sh               # Checking today and yesterday
-./check_days.sh 2025-04-15    # Checking a certain day
-./check_days.sh [date] [output_dir] # Checking with output to file
-```
-Convert all netflow v5 files in a folder to netflow v9 files
-```
-./convert_v5-v9.sh path_to_v5_dir path_to_v9_dir #The same path can be used
+Convert all legacy NetFlow v5 files in a folder to NetFlow v9 format:
+```bash
+./convert_v5-v9.sh path_to_v5_dir path_to_v9_dir # The same path can be used
 ```
