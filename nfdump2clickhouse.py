@@ -21,15 +21,53 @@ from watchdog.observers import Observer
 from watchdog.events import RegexMatchingEventHandler
 
 program_name = os.path.basename(__file__)
-VERSION = "0.3.1-rowbin"
+VERSION = "0.3.2-rowbin"
 DEFAULT_CONVERTER_BIN = "/opt/nfcapd2rowbin/nfcapd2rowbin"
 DEFAULT_CONVERTER_THREADS = 4
 
+NON_RETRYABLE_CH_CODES = {
+    16,   # NO_SUCH_COLUMN_IN_TABLE
+    27,   # CANNOT_PARSE_INPUT_ASSERTION_FAILED
+    33,   # CANNOT_READ_ALL_DATA
+    47,   # UNKNOWN_IDENTIFIER
+    53,   # TYPE_MISMATCH
+    60,   # UNKNOWN_TABLE
+    62,   # SYNTAX_ERROR
+    81,   # UNKNOWN_DATABASE
+    108,  # NO_DATA_TO_INSERT
+    516,  # AUTHENTICATION_FAILED
+}
+
 logger = logging.getLogger(program_name)
 sig_received = False
+_table_init_lock = threading.Lock()
 
 
 ###############################################################################
+def _interruptible_sleep(seconds: float) -> bool:
+    """
+    Sleeps up to `seconds`. Returns True immediately if sig_received becomes True.
+    """
+    end = time.time() + max(0.0, seconds)
+    while not sig_received:
+        remaining = end - time.time()
+        if remaining <= 0:
+            return False
+        time.sleep(min(0.5, remaining))
+    return True
+
+
+def extract_clickhouse_error_code(returncode: int, stderr_text: str) -> int:
+    """
+    Extracts exact ClickHouse exception code from STDERR (since Linux exit codes are mod 256).
+    """
+    if stderr_text:
+        match = re.search(r'Code:\s*(\d+)', stderr_text)
+        if match:
+            return int(match.group(1))
+    return returncode
+
+
 def sd_notify(message: str) -> bool:
     sock_path = os.environ.get("NOTIFY_SOCKET")
     if not sock_path:
@@ -58,7 +96,8 @@ class StatusTracker:
         self.checking = {}     # filepath -> check_start_ts
         self.queued = {}       # filepath -> queued_ts
         self.active = {}       # filepath -> actual_processing_start_ts
-        self.extra_queued = 0  # used in --import mode for files not yet submitted to executor
+        self.waiting = {}      # filepath -> (attempt, next_retry_ts, reason)
+        self.extra_queued = 0
         self.done_ok = 0
         self.done_empty = 0
         self.done_err = 0
@@ -92,13 +131,21 @@ class StatusTracker:
         with self._lock:
             self.checking.pop(filepath, None)
             self.queued.pop(filepath, None)
+            self.waiting.pop(filepath, None)
             self.active[filepath] = time.time()
         self.update()
+
+    def on_waiting_ch(self, filepath: str, attempt: int, next_retry_ts: float, reason: str):
+        with self._lock:
+            self.active.pop(filepath, None)
+            self.waiting[filepath] = (attempt, next_retry_ts, reason)
+        self.update(force=True)
 
     def on_completed(self, filepath: str, duration: float = None, ok: bool = True, empty: bool = False):
         name = os.path.basename(filepath) if filepath else "?"
         with self._lock:
             self.queued.pop(filepath, None)
+            self.waiting.pop(filepath, None)
             self.active.pop(filepath, None)
             if ok and empty:
                 self.done_empty += 1
@@ -113,7 +160,7 @@ class StatusTracker:
 
     def has_active_work(self) -> bool:
         with self._lock:
-            return bool(self.active or self.queued or self.checking or self.extra_queued)
+            return bool(self.active or self.waiting or self.queued or self.checking or self.extra_queued)
 
     def _build_status_text_locked(self) -> str:
         now = time.time()
@@ -123,31 +170,36 @@ class StatusTracker:
             stats = f"Done: {self.done_ok} (err: {self.done_err})"
 
         total_queued = len(self.queued) + self.extra_queued
+        parts = []
 
         if self.active:
             running_desc = [
                 f"{os.path.basename(path)} ({int(now - ts)}s)"
                 for path, ts in list(self.active.items())
             ]
-            parts = [f"Processing: {', '.join(running_desc)}"]
-            if total_queued > 0:
-                parts.append(f"Queue: {total_queued}")
-            if self.checking:
-                parts.append(f"Stability check: {len(self.checking)}")
-            parts.append(stats)
-            return " | ".join(parts)
+            parts.append(f"Processing: {', '.join(running_desc)}")
+
+        if self.waiting:
+            wait_desc = []
+            for path, (attempt, next_ts, reason) in list(self.waiting.items()):
+                rem = max(0, int(next_ts - now))
+                wait_desc.append(f"{os.path.basename(path)} (try #{attempt}, in {rem}s, {reason})")
+            parts.append(f"Waiting CH: {', '.join(wait_desc)}")
 
         if total_queued > 0:
-            parts = [f"Queue: {total_queued}"]
-            if self.checking:
-                parts.append(f"Stability check: {len(self.checking)}")
-            parts.append(stats)
-            return " | ".join(parts)
+            parts.append(f"Queue: {total_queued}")
 
         if self.checking:
-            names = [os.path.basename(p) for p in list(self.checking.keys())[:2]]
-            suffix = f" (+{len(self.checking) - 2})" if len(self.checking) > 2 else ""
-            return f"Stability check ({len(self.checking)}): {', '.join(names)}{suffix} | {stats}"
+            if not parts:
+                names = [os.path.basename(p) for p in list(self.checking.keys())[:2]]
+                suffix = f" (+{len(self.checking) - 2})" if len(self.checking) > 2 else ""
+                parts.append(f"Stability check ({len(self.checking)}): {', '.join(names)}{suffix}")
+            else:
+                parts.append(f"Stability check: {len(self.checking)}")
+
+        if parts:
+            parts.append(stats)
+            return " | ".join(parts)
 
         if self.last_result:
             return f"Idle | {stats} | Last: {self.last_result}"
@@ -216,7 +268,10 @@ class Handler(RegexMatchingEventHandler):
                 if stats_line:
                     logger.info(f"\t {stats_line}")
         else:
-            logger.warning(f"Completed callback received None result for {original_source_file}.")
+            if sig_received:
+                logger.info(f"Processing stopped due to shutdown signal for {original_source_file}.")
+            else:
+                logger.warning(f"Processing failed for {original_source_file}.")
 
         self._remove_from_processing(original_source_file, "after completion")
         if self.status_tracker:
@@ -430,6 +485,9 @@ def parser_add_arguments():
     parser.add_argument('-n', help="Kept for CLI compatibility (unused with nfcapd2rowbin)", action="store_true")
     parser.add_argument("--converter-bin", metavar="path", help=f"Path to nfcapd2rowbin (default: {DEFAULT_CONVERTER_BIN})", default=None)
     parser.add_argument("--threads", metavar="N", type=int, help=f"Threads per nfcapd2rowbin process (default: {DEFAULT_CONVERTER_THREADS})", default=DEFAULT_CONVERTER_THREADS)
+    parser.add_argument("--ch-max-retries", metavar="N", type=int, help="Max ClickHouse retries per file (0 = unlimited, default: 0)", default=0)
+    parser.add_argument("--ch-retry-delay", metavar="sec", type=float, help="Initial retry delay in seconds (default: 5)", default=5.0)
+    parser.add_argument("--ch-retry-max-delay", metavar="sec", type=float, help="Max retry delay in seconds (default: 60)", default=60.0)
     parser.add_argument("--debug", help="Show debug output", action="store_true")
     parser.add_argument("--status", help="Report live dynamic status to systemd (Status: line) or console", action="store_true")
     parser.add_argument("-V", "--version", help="Print version and exit", action="version", version=f'%(prog)s (version {VERSION})')
@@ -467,10 +525,33 @@ def cmd_env_from_config(config):
     return cmd, new_env
 
 
+def ping_clickhouse(config):
+    """
+    Lightweight connectivity check (`SELECT 1`) before re-running heavy conversion on retry.
+    Returns (is_ok, ch_code, err_text).
+    """
+    cmd, new_env = cmd_env_from_config(config)
+    cmd.extend(['--query', 'SELECT 1'])
+    try:
+        proc = subprocess.run(cmd, env=new_env, capture_output=True, text=True, timeout=10, check=False)
+        if proc.returncode == 0:
+            return True, 0, ""
+        err_text = (proc.stderr or "").strip()
+        ch_code = extract_clickhouse_error_code(proc.returncode, err_text)
+        return False, ch_code, err_text
+    except subprocess.TimeoutExpired:
+        return False, 209, "clickhouse-client SELECT 1 timed out"
+    except Exception as e:
+        return False, 210, str(e)
+
+
 def create_db_and_table(config):
+    """
+    Creates database and table if missing. Returns (success, is_retryable).
+    """
     if 'ch_table' not in config or '.' not in config['ch_table']:
         logger.error(f"Invalid or missing 'ch_table' in configuration: {config.get('ch_table')}. Cannot create table.")
-        return
+        return False, False
 
     db_name, table_name = config['ch_table'].split('.', 1)
     ttl_days = config.get('ch_ttl', 365)
@@ -505,38 +586,34 @@ def create_db_and_table(config):
     cmd, new_env = cmd_env_from_config(config)
     logger.info(f"Running setup for DB '{db_name}' and table '{table_name}'...")
     try:
-        process = subprocess.run(cmd, input=db_create, env=new_env, capture_output=True, text=True, check=False)
+        process = subprocess.run(cmd, input=db_create, env=new_env, capture_output=True, text=True, check=False, timeout=30)
         if process.returncode != 0:
-            logger.error(f"clickhouse-client error during DB/Table setup for {config['ch_table']} (Code: {process.returncode}):")
-            logger.error(f"STDERR: {process.stderr.strip()}")
-            if process.stdout.strip():
-                logger.error(f"STDOUT: {process.stdout.strip()}")
-        elif process.stderr.strip():
+            err_text = (process.stderr or "").strip()
+            ch_code = extract_clickhouse_error_code(process.returncode, err_text)
+            is_retryable = ch_code not in NON_RETRYABLE_CH_CODES
+            log_fn = logger.warning if is_retryable else logger.error
+            log_fn(f"clickhouse-client error during DB/Table setup for {config['ch_table']} (Code: {ch_code}): {err_text}")
+            if process.stdout and process.stdout.strip():
+                log_fn(f"STDOUT: {process.stdout.strip()}")
+            return False, is_retryable
+        if process.stderr and process.stderr.strip():
             logger.warning(f"clickhouse-client stderr on DB/Table setup: {process.stderr.strip()}")
         else:
             logger.debug("DB/Table setup command executed.")
+        config['_table_ready'] = True
+        return True, False
     except FileNotFoundError:
         logger.critical("CRITICAL ERROR: 'clickhouse-client' command not found in PATH.")
         sys.exit("Fatal: clickhouse-client not found")
+    except subprocess.TimeoutExpired:
+        logger.warning(f"Timeout during DB/Table setup for {config['ch_table']}. Will retry later.")
+        return False, True
     except Exception as e:
         logger.error(f"Error creating database.table {config['ch_table']} : {e}", exc_info=True)
+        return False, True
 
 
-# ------------------------------------------------------------------------------
-def convert(src_file: str, config, status_tracker=None):
-    """
-    Streams an nfcapd file directly into ClickHouse via `nfcapd2rowbin | clickhouse-client FORMAT RowBinary`.
-    Uses zero temporary files and minimal memory.
-    """
-    if status_tracker:
-        status_tracker.on_started(src_file)
-
-    start_total = time.time()
-    if not os.path.isfile(src_file):
-        raise FileNotFoundError(src_file)
-
-    logger.info(f'converting {src_file}')
-
+def _run_pipe_once(src_file: str, config):
     converter_bin = config['converter_bin']
     threads = int(config.get('converter_threads', DEFAULT_CONVERTER_THREADS))
     flowsrc = str(config['flowsrc'])
@@ -592,39 +669,7 @@ def convert(src_file: str, config, status_tracker=None):
         ch_err_text = ch_stderr.decode('utf-8', errors='replace').strip() if ch_stderr else ""
         ch_out_text = ch_stdout.decode('utf-8', errors='replace').strip() if ch_stdout else ""
 
-        if conv_rc != 0:
-            logger.error(f"nfcapd2rowbin failed for {src_file} (Code: {conv_rc}): {conv_err_text}")
-            if ch_err_text:
-                logger.error(f"clickhouse-client STDERR: {ch_err_text}")
-            return None
-
-        # Пустой nfcapd-файл (0 flow records): clickhouse-client возвращает Code 108 (NO_DATA_TO_INSERT)
-        if p_ch.returncode == 108 and "0 flow records" in conv_err_text:
-            return {
-                'src': src_file,
-                'total_duration': time.time() - start_total,
-                'stats': conv_err_text,
-                'empty': True,
-            }
-
-        if p_ch.returncode != 0:
-            logger.error(f"clickhouse-client error during RowBinary INSERT for {src_file} (Code: {p_ch.returncode}):")
-            if ch_err_text:
-                logger.error(f"STDERR: {ch_err_text}")
-            if ch_out_text:
-                logger.error(f"STDOUT: {ch_out_text}")
-            return None
-
-        if ch_err_text:
-            logger.warning(f"clickhouse-client stderr on successful INSERT for {src_file}: {ch_err_text}")
-
-        return {
-            'src': src_file,
-            'total_duration': time.time() - start_total,
-            'stats': conv_err_text,
-            'empty': False,
-        }
-
+        return conv_rc, conv_err_text, p_ch.returncode, ch_err_text, ch_out_text
     finally:
         for proc in (p_conv, p_ch):
             if proc is not None and proc.poll() is None:
@@ -636,6 +681,137 @@ def convert(src_file: str, config, status_tracker=None):
                         proc.kill()
                     except Exception:
                         pass
+
+
+# ------------------------------------------------------------------------------
+def convert(src_file: str, config, status_tracker=None):
+    """
+    Streams an nfcapd file directly into ClickHouse via `nfcapd2rowbin | clickhouse-client FORMAT RowBinary`.
+    Automatically retries with exponential backoff on transient ClickHouse errors (restart/downtime/overload).
+    """
+    if not os.path.isfile(src_file):
+        raise FileNotFoundError(src_file)
+
+    max_retries = int(config.get('ch_max_retries', 0))  # 0 = infinite retries until success or shutdown
+    initial_delay = float(config.get('ch_retry_initial_delay', 5.0))
+    max_delay = float(config.get('ch_retry_max_delay', 60.0))
+
+    attempt = 0
+    while not sig_received:
+        attempt += 1
+
+        # На повторных попытках сначала делаем лёгкий SELECT 1, чтобы не гонять zstd впустую
+        if attempt > 1:
+            ping_ok, ping_code, ping_err = ping_clickhouse(config)
+            if not ping_ok:
+                if ping_code in NON_RETRYABLE_CH_CODES:
+                    logger.error(f"Non-retryable ClickHouse error on ping for {src_file} (Code: {ping_code}): {ping_err}")
+                    return None
+                if max_retries > 0 and attempt > max_retries:
+                    logger.error(f"Exhausted {max_retries} ClickHouse retries waiting for server on {src_file}. Last error (Code: {ping_code}): {ping_err}")
+                    return None
+
+                delay = min(max_delay, initial_delay * (2 ** min(attempt - 2, 6)))
+                if attempt <= 5 or attempt % 5 == 0:
+                    logger.warning(
+                        f"ClickHouse still unavailable for {os.path.basename(src_file)} "
+                        f"(attempt #{attempt}, Code: {ping_code}): {ping_err}. Retrying in {delay:.0f}s..."
+                    )
+                if status_tracker:
+                    status_tracker.on_waiting_ch(src_file, attempt, time.time() + delay, f"Code {ping_code}")
+                if _interruptible_sleep(delay):
+                    return None
+                continue
+
+        # Если при старте сервиса ClickHouse был выключен и таблица ещё не проверена
+        if not config.get('_table_ready'):
+            with _table_init_lock:
+                if not config.get('_table_ready'):
+                    tbl_ok, tbl_retryable = create_db_and_table(config)
+                    if not tbl_ok and not tbl_retryable:
+                        return None
+                    if not tbl_ok and tbl_retryable:
+                        if max_retries > 0 and attempt > max_retries:
+                            logger.error(f"Exhausted {max_retries} retries during table setup for {src_file}.")
+                            return None
+                        delay = min(max_delay, initial_delay * (2 ** min(attempt - 1, 6)))
+                        if status_tracker:
+                            status_tracker.on_waiting_ch(src_file, attempt, time.time() + delay, "Table setup")
+                        if _interruptible_sleep(delay):
+                            return None
+                        continue
+
+        if status_tracker:
+            status_tracker.on_started(src_file)
+
+        start_attempt = time.time()
+        if attempt == 1:
+            logger.info(f'converting {src_file}')
+        else:
+            logger.info(f'retrying {src_file} (attempt #{attempt})')
+
+        conv_rc, conv_err_text, ch_rc, ch_err_text, ch_out_text = _run_pipe_once(src_file, config)
+
+        if conv_rc != 0:
+            logger.error(f"nfcapd2rowbin failed for {src_file} (Code: {conv_rc}): {conv_err_text}")
+            if ch_err_text:
+                logger.error(f"clickhouse-client STDERR: {ch_err_text}")
+            return None
+
+        if ch_rc == 0:
+            if ch_err_text:
+                logger.warning(f"clickhouse-client stderr on successful INSERT for {src_file}: {ch_err_text}")
+            return {
+                'src': src_file,
+                'total_duration': time.time() - start_attempt,
+                'stats': conv_err_text,
+                'empty': False,
+            }
+
+        ch_code = extract_clickhouse_error_code(ch_rc, ch_err_text)
+
+        # Пустой nfcapd-файл (0 flow records): clickhouse-client возвращает Code 108 (NO_DATA_TO_INSERT)
+        if ch_code == 108 and "0 flow records" in conv_err_text:
+            return {
+                'src': src_file,
+                'total_duration': time.time() - start_attempt,
+                'stats': conv_err_text,
+                'empty': True,
+            }
+
+        if ch_code in NON_RETRYABLE_CH_CODES:
+            logger.error(f"Non-retryable ClickHouse error for {src_file} (Code: {ch_code}):")
+            if ch_err_text:
+                logger.error(f"STDERR: {ch_err_text}")
+            if ch_out_text:
+                logger.error(f"STDOUT: {ch_out_text}")
+            return None
+
+        if sig_received:
+            return None
+
+        if max_retries > 0 and attempt > max_retries:
+            logger.error(f"Exhausted {max_retries} ClickHouse retries for {src_file} (last Code: {ch_code}):")
+            if ch_err_text:
+                logger.error(f"STDERR: {ch_err_text}")
+            if ch_out_text:
+                logger.error(f"STDOUT: {ch_out_text}")
+            return None
+
+        delay = min(max_delay, initial_delay * (2 ** min(attempt - 1, 6)))
+        short_err = ch_err_text.splitlines()[0] if ch_err_text else f"exit code {ch_rc}"
+        if attempt <= 5 or attempt % 5 == 0:
+            logger.warning(
+                f"ClickHouse error during INSERT for {os.path.basename(src_file)} "
+                f"(attempt #{attempt}, Code: {ch_code}): {short_err}. Retrying in {delay:.0f}s..."
+            )
+        if status_tracker:
+            status_tracker.on_waiting_ch(src_file, attempt, time.time() + delay, f"Code {ch_code}")
+
+        if _interruptible_sleep(delay):
+            return None
+
+    return None
 
 
 ###############################################################################
@@ -694,9 +870,13 @@ def main():
             'workers': workers,
             'converter_bin': bin_path,
             'converter_threads': args.threads,
+            'ch_max_retries': args.ch_max_retries,
+            'ch_retry_initial_delay': args.ch_retry_delay,
+            'ch_retry_max_delay': args.ch_retry_max_delay,
             'stability_delay_seconds': 5,
             'stability_max_checks': 10,
             'stability_check_interval_seconds': 1.0,
+            '_table_ready': False,
         })
 
     if args.c and os.path.isfile(args.c):
@@ -752,6 +932,10 @@ def main():
                 watch_config['workers'] = config_parser.getint(section, 'workers', fallback=workers)
                 watch_config['ch_secure'] = config_parser.getboolean(section, 'ch_secure', fallback=False)
                 watch_config['ch_verify'] = config_parser.getboolean(section, 'ch_verify', fallback=True)
+                watch_config['ch_max_retries'] = config_parser.getint(section, 'ch_max_retries', fallback=args.ch_max_retries)
+                watch_config['ch_retry_initial_delay'] = config_parser.getfloat(section, 'ch_retry_initial_delay', fallback=args.ch_retry_delay)
+                watch_config['ch_retry_max_delay'] = config_parser.getfloat(section, 'ch_retry_max_delay', fallback=args.ch_retry_max_delay)
+                watch_config['_table_ready'] = False
 
                 watches.append(watch_config)
 
@@ -801,6 +985,10 @@ def main():
             'ch_ttl': 365,
             'converter_bin': bin_path,
             'converter_threads': args.threads,
+            'ch_max_retries': args.ch_max_retries,
+            'ch_retry_initial_delay': args.ch_retry_delay,
+            'ch_retry_max_delay': args.ch_retry_max_delay,
+            '_table_ready': False,
         }
         create_db_and_table(config_for_import)
 
@@ -852,7 +1040,8 @@ def main():
                         if res.get('stats'):
                             logger.info(f"\t {res['stats']}")
                 else:
-                    logger.warning(f"Import worker failed for {original_file}.")
+                    if not sig_received:
+                        logger.warning(f"Import worker failed for {original_file}.")
             except Exception as err:
                 logger.error(f"Error importing {original_file}: {err}", exc_info=True)
 
@@ -894,7 +1083,7 @@ def main():
 
     else:
         status_tracker = StatusTracker(workers=workers, enabled=args.status, watch_count=len(watches))
-        logger.info(f"Initializing thread executor with {workers} worker(s) for watch mode (RowBinary pipe)")
+        logger.info(f"Initializing thread executor with {workers} worker(s) for watch mode (RowBinary pipe + ClickHouse retry)")
         executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ingest")
         observer = Observer()
         handlers_list = []
@@ -909,7 +1098,8 @@ def main():
             logger.info(
                 f"Watching {watch_conf_item['watchdir']} "
                 f"(flowsrc='{watch_conf_item['flowsrc']}', converter='{watch_conf_item['converter_bin']}', "
-                f"threads={watch_conf_item['converter_threads']}) for table '{watch_conf_item['ch_table']}'"
+                f"threads={watch_conf_item['converter_threads']}, ch_max_retries={watch_conf_item['ch_max_retries']}) "
+                f"for table '{watch_conf_item['ch_table']}'"
             )
 
         observer.start()
