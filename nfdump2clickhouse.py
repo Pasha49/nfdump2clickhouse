@@ -29,10 +29,92 @@ from watchdog.observers import Observer
 from watchdog.events import RegexMatchingEventHandler
 
 program_name = os.path.basename(__file__)
-VERSION = "0.2.11"
+VERSION = "0.2.12"
 logger = logging.getLogger(program_name)
 
 sig_received = False
+
+TEMP_FILE_PREFIX = "nfdump2ch_"
+TEMP_FILE_RE = re.compile(r'^nfdump2ch_(\d+)_.*\.(?:csv|parquet)$')
+
+
+###############################################################################
+def _is_pid_running_script(pid: int) -> bool:
+    """
+    Returns True if `pid` is currently alive and appears to be a Python/nfdump2clickhouse process.
+    Prevents removing temp files of another running instance (e.g., manual --import).
+    """
+    if pid <= 0:
+        return False
+    if pid == os.getpid():
+        return True
+
+    proc_cmdline = f"/proc/{pid}/cmdline"
+    if os.path.exists(proc_cmdline):
+        try:
+            with open(proc_cmdline, "rb") as f:
+                cmdline = f.read().decode("utf-8", errors="replace").lower()
+            return ("python" in cmdline) or ("nfdump2clickhouse" in cmdline)
+        except OSError:
+            return os.path.exists(f"/proc/{pid}")
+
+    if not os.path.exists("/proc"):
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+
+    return False
+
+
+def cleanup_stale_temp_files(temp_dirs):
+    """
+    Scans given temp directories for orphaned `nfdump2ch_<pid>_*.{csv,parquet}` files
+    belonging to dead processes and deletes them.
+    """
+    unique_dirs = {os.path.abspath(d or tempfile.gettempdir()) for d in temp_dirs}
+    removed_count = 0
+    freed_bytes = 0
+
+    for directory in unique_dirs:
+        if not os.path.isdir(directory):
+            continue
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    if not entry.is_file(follow_symlinks=False):
+                        continue
+                    match = TEMP_FILE_RE.match(entry.name)
+                    if not match:
+                        continue
+                    owner_pid = int(match.group(1))
+                    if _is_pid_running_script(owner_pid):
+                        continue
+
+                    try:
+                        size_bytes = entry.stat(follow_symlinks=False).st_size
+                        os.remove(entry.path)
+                        removed_count += 1
+                        freed_bytes += size_bytes
+                        logger.info(
+                            f"Cleaned up stale temp file '{entry.path}' "
+                            f"({size_bytes / (1024 * 1024):.1f} MB) from dead PID {owner_pid}"
+                        )
+                    except FileNotFoundError:
+                        pass
+                    except OSError as e:
+                        logger.warning(f"Failed to remove stale temp file '{entry.path}': {e}")
+        except OSError as e:
+            logger.warning(f"Failed to scan temp directory '{directory}' for stale files: {e}")
+
+    if removed_count > 0:
+        logger.info(
+            f"Stale temp cleanup summary: removed {removed_count} file(s), "
+            f"freed {freed_bytes / (1024 * 1024):.1f} MB"
+        )
 
 
 ###############################################################################
@@ -69,9 +151,9 @@ class StatusTracker:
         self.has_systemd_socket = bool(os.environ.get("NOTIFY_SOCKET"))
 
         self._lock = threading.Lock()
-        self.checking = {}        # filepath -> start_ts
-        self.in_pool = {}         # filepath -> submitted_ts (insertion ordered)
-        self.extra_queued = 0     # used in --import mode for files not yet submitted to pool
+        self.checking = {}
+        self.in_pool = {}
+        self.extra_queued = 0
         self.done_ok = 0
         self.done_err = 0
         self.last_result = ""
@@ -235,11 +317,6 @@ class Handler(RegexMatchingEventHandler):
             self.status_tracker.on_completed(original_source_file, ok=False)
 
     def _check_stability_and_submit(self, source_file):
-        """
-        Checks if the file modification time is stable for a configured duration
-        before submitting it to the processing pool.
-        Runs inside ThreadPoolExecutor so watchdog Observer thread is never blocked.
-        """
         logger.debug(f"Checking stability for {source_file}...")
         last_mtime = -1
         stable_since = -1
@@ -618,6 +695,7 @@ def convert(src_file: str,
     """
     Converts an nfcapd file to CSV using nfdump, then lazily processes the CSV to Parquet
     using Polars (scan_csv + sink_parquet), and finally ingests the Parquet file into ClickHouse.
+    Guarantees cleanup of temporary files in `finally` on any exit path.
     """
     start_total = time.time()
 
@@ -651,220 +729,212 @@ def convert(src_file: str,
     nfdump_to_csv_start_time = time.time()
 
     custom_temp_dir = config.get('temp_dir')
+    tmp_prefix = f"{TEMP_FILE_PREFIX}{os.getpid()}_"
     tmp_filename = None
     tmp_parquetfile = None
 
     try:
-        tmp_file_csv, tmp_filename = tempfile.mkstemp(dir=custom_temp_dir, suffix=".csv")
-        os.close(tmp_file_csv)
-        logger_local.debug(f"Created temporary CSV file: {tmp_filename}")
-    except Exception as e:
-        logger_local.error(f"Failed to create temporary CSV file in '{custom_temp_dir or 'default temp'}': {e}", exc_info=True)
-        return
-
-    new_env = dict(os.environ)
-    new_env['TZ'] = 'UTC'
-
-    try:
-        with open(tmp_filename, 'w', encoding='utf-8') as f:
-            nfdump_cmd = ['nfdump', '-r', src_file, '-q']
-            if config['use_fmt']:
-                nfdump_cmd.extend(['-o', fmt_str])
-            else:
-                nfdump_cmd.extend(['-o', 'csv'])
-
-            logger_local.debug(f"Running nfdump: {' '.join(nfdump_cmd)}")
-            subprocess.run(nfdump_cmd, stdout=f, stderr=subprocess.PIPE, env=new_env, check=True)
-
-    except subprocess.CalledProcessError as e:
-        logger_local.error(f"nfdump failed for {src_file} (Return code: {e.returncode})")
-        logger_local.error(f"nfdump command: {' '.join(e.cmd)}")
-        stderr_content = e.stderr.decode('utf-8', errors='replace').strip() if e.stderr else "No stderr"
-        logger_local.error(f"nfdump stderr: {stderr_content}")
-        if tmp_filename and os.path.exists(tmp_filename):
-            os.remove(tmp_filename)
-        return
-    except Exception as e:
-        logger_local.error(f'Error running nfdump for {src_file} : {e}', exc_info=True)
-        if tmp_filename and os.path.exists(tmp_filename):
-            os.remove(tmp_filename)
-        return
-
-    info_return['toCSV'] = time.time() - nfdump_to_csv_start_time
-    logger_local.debug(f"{src_file} to CSV in {info_return['toCSV']:.2f}s")
-
-    if store_copy_dir:
         try:
-            dest_csv = f"{store_copy_dir}/{os.path.basename(src_file)}.csv"
-            logger_local.debug(f"storing copy of temp CSV file in {dest_csv}")
-            shutil.copyfile(tmp_filename, dest_csv)
+            tmp_file_csv, tmp_filename = tempfile.mkstemp(
+                prefix=tmp_prefix, dir=custom_temp_dir, suffix=".csv"
+            )
+            os.close(tmp_file_csv)
+            logger_local.debug(f"Created temporary CSV file: {tmp_filename}")
         except Exception as e:
-            logger_local.warning(f"Could not copy temp CSV to {store_copy_dir}: {e}")
+            logger_local.error(f"Failed to create temporary CSV file in '{custom_temp_dir or 'default temp'}': {e}", exc_info=True)
+            return
 
-    try:
-        tmp_file_pq, tmp_parquetfile = tempfile.mkstemp(dir=custom_temp_dir, suffix=".parquet")
-        os.close(tmp_file_pq)
-        logger_local.debug(f"Created temporary Parquet file: {tmp_parquetfile}")
-    except Exception as e:
-        logger_local.error(f"Failed to create temporary Parquet file in '{custom_temp_dir or 'default temp'}': {e}", exc_info=True)
-        if tmp_filename and os.path.exists(tmp_filename):
-            os.remove(tmp_filename)
-        return
+        new_env = dict(os.environ)
+        new_env['TZ'] = 'UTC'
 
-    polars_processing_start_time = time.time()
-    current_step_time = time.time()
-
-    try:
-        logger_local.debug(f"Polars: Preparing to convert CSV {tmp_filename} to Parquet {tmp_parquetfile}")
-        skip_rows = 0
-        with open(tmp_filename, 'r', encoding='utf-8') as fp:
-            header_line = fp.readline().strip()
-            if header_line.startswith('ts,te,td') or header_line.startswith('firstSeen'):
-                skip_rows = 1
-                logger_local.debug(f"Polars: CSV header detected ('{header_line[:30]}...'), skipping first row.")
-            else:
-                logger_local.debug(f"Polars: No obvious CSV header detected ('{header_line[:30]}...'), not skipping row.")
-
-        logger_local.debug(f"Polars: Header check took {time.time() - current_step_time:.4f}s")
-        current_step_time = time.time()
-
-        column_names_for_polars_read = csv_fields_if_fmt if config['use_fmt'] else nf_fields
-
-        csv_schema_overrides = {
-            "ts": pl.Utf8, "te": pl.Utf8,
-            "sa": pl.Utf8, "da": pl.Utf8, "nsa": pl.Utf8,
-            "sp": pl.Utf8, "dp": pl.Utf8, "pr": pl.Utf8,
-            "ipkt": pl.Utf8, "ibyt": pl.Utf8,
-            "in": pl.Utf8, "out": pl.Utf8,
-        }
-        if 'exp' in column_names_for_polars_read:
-            csv_schema_overrides['exp'] = pl.Utf8
-        elif 'exid' in column_names_for_polars_read:
-            csv_schema_overrides['exid'] = pl.Utf8
-
-        lf = pl.scan_csv(
-            source=tmp_filename,
-            has_header=False,
-            skip_rows=skip_rows,
-            new_columns=column_names_for_polars_read,
-            schema_overrides=csv_schema_overrides,
-            infer_schema_length=0
-        )
-        logger_local.debug(f"Polars: CSV scan initiated. Took {time.time() - current_step_time:.4f}s")
-        current_step_time = time.time()
-
-        lazy_schema_names = lf.collect_schema().names()
-
-        if not config['use_fmt']:
-            actual_drop_columns = [col for col in drop_columns if col in lazy_schema_names]
-            if actual_drop_columns:
-                lf = lf.drop(actual_drop_columns)
-                lazy_schema_names = [c for c in lazy_schema_names if c not in actual_drop_columns]
-                logger_local.debug(f"Polars: Dropped columns (non-fmt): {actual_drop_columns}. Took {time.time() - current_step_time:.4f}s")
-            current_step_time = time.time()
-        elif 'exp' in lazy_schema_names:
-            lf = lf.rename({'exp': 'exid'})
-            lazy_schema_names = ['exid' if c == 'exp' else c for c in lazy_schema_names]
-            logger_local.debug(f"Polars: Renamed 'exp' to 'exid'. Took {time.time() - current_step_time:.4f}s")
-            current_step_time = time.time()
-
-        datetime_format_ms = "%Y-%m-%d %H:%M:%S%.3f"
-        datetime_format_no_ms = "%Y-%m-%d %H:%M:%S"
-
-        if "ts" in lazy_schema_names and "te" in lazy_schema_names:
-            lf = lf.with_columns([
-                pl.coalesce([
-                    pl.col("ts").str.strptime(pl.Datetime, format=datetime_format_ms, strict=False, exact=False),
-                    pl.col("ts").str.strptime(pl.Datetime, format=datetime_format_no_ms, strict=False, exact=True)
-                ]).alias("ts"),
-                pl.coalesce([
-                    pl.col("te").str.strptime(pl.Datetime, format=datetime_format_ms, strict=False, exact=False),
-                    pl.col("te").str.strptime(pl.Datetime, format=datetime_format_no_ms, strict=False, exact=True)
-                ]).alias("te"),
-            ])
-            logger_local.debug(f"Polars: Datetime conversion defined. Took {time.time() - current_step_time:.4f}s")
-            current_step_time = time.time()
-        else:
-            logger_local.warning("Polars: 'ts' or 'te' column not found in LazyFrame schema, skipping datetime conversion.")
-
-        numeric_col_map = {
-            "sp": pl.UInt16, "dp": pl.UInt16, "pr": pl.UInt8,
-            "ipkt": pl.UInt64, "ibyt": pl.UInt64,
-            "in": pl.UInt16, "out": pl.UInt16, "exid": pl.UInt16
-        }
-
-        cast_expressions = []
-        for col_name, target_type in numeric_col_map.items():
-            if col_name in lazy_schema_names:
-                expr = (
-                    pl.col(col_name)
-                    .cast(pl.Float64, strict=False)
-                    .fill_null(0)
-                    .cast(target_type, strict=True)
-                )
-                cast_expressions.append(expr.alias(col_name))
-
-        if cast_expressions:
-            lf = lf.with_columns(cast_expressions)
-            logger_local.debug(f"Polars: Numeric column casts defined. Took {time.time() - current_step_time:.4f}s")
-            current_step_time = time.time()
-
-        if 'flowsrc' not in lazy_schema_names:
-            lf = lf.with_columns(pl.lit(config['flowsrc']).cast(pl.UInt16, strict=True).alias('flowsrc'))
-            lazy_schema_names.append('flowsrc')
-            logger_local.debug(f"Polars: 'flowsrc' column addition defined. Took {time.time() - current_step_time:.4f}s")
-            current_step_time = time.time()
-
-        final_columns_present_in_lf = [col for col in parquet_fields_target if col in lazy_schema_names]
-        lf = lf.select(final_columns_present_in_lf)
-        logger_local.debug(f"Polars: Final column selection defined ({final_columns_present_in_lf}). Took {time.time() - current_step_time:.4f}s")
-        current_step_time = time.time()
-
-        logger_local.debug(f"Polars: Executing LazyFrame plan -> {tmp_parquetfile} via sink_parquet.")
-        lf.sink_parquet(tmp_parquetfile, compression='snappy', statistics=True, row_group_size=100_000)
-        logger_local.debug(f"Polars: Parquet write via sink_parquet complete. Took {time.time() - current_step_time:.4f}s")
-
-    except PolarsError as e:
-        logger_local.error(f"Polars error during CSV to Parquet conversion for {src_file} (CSV: {tmp_filename}): {e}", exc_info=True)
-        if tmp_parquetfile and os.path.exists(tmp_parquetfile):
-            os.remove(tmp_parquetfile)
-        if tmp_filename and os.path.exists(tmp_filename):
-            os.remove(tmp_filename)
-        return
-    except Exception as e:
-        logger_local.error(f"Unexpected error during CSV to Parquet conversion with Polars for {src_file}: {e}", exc_info=True)
-        if tmp_parquetfile and os.path.exists(tmp_parquetfile):
-            os.remove(tmp_parquetfile)
-        if tmp_filename and os.path.exists(tmp_filename):
-            os.remove(tmp_filename)
-        return
-
-    info_return['toParquet'] = time.time() - polars_processing_start_time
-    logger_local.debug(f"{src_file} CSV to Parquet (Polars scan/sink) in {info_return['toParquet']:.2f}s")
-
-    if store_copy_dir:
         try:
-            dest_parquet = f"{store_copy_dir}/{os.path.basename(src_file)}.parquet"
-            logger_local.debug(f"storing copy of temp Parquet file in {dest_parquet}")
-            shutil.copyfile(tmp_parquetfile, dest_parquet)
+            with open(tmp_filename, 'w', encoding='utf-8') as f:
+                nfdump_cmd = ['nfdump', '-r', src_file, '-q']
+                if config['use_fmt']:
+                    nfdump_cmd.extend(['-o', fmt_str])
+                else:
+                    nfdump_cmd.extend(['-o', 'csv'])
+
+                logger_local.debug(f"Running nfdump: {' '.join(nfdump_cmd)}")
+                subprocess.run(nfdump_cmd, stdout=f, stderr=subprocess.PIPE, env=new_env, check=True)
+
+        except subprocess.CalledProcessError as e:
+            logger_local.error(f"nfdump failed for {src_file} (Return code: {e.returncode})")
+            logger_local.error(f"nfdump command: {' '.join(e.cmd)}")
+            stderr_content = e.stderr.decode('utf-8', errors='replace').strip() if e.stderr else "No stderr"
+            logger_local.error(f"nfdump stderr: {stderr_content}")
+            return
         except Exception as e:
-            logger_local.warning(f"Could not copy temp Parquet to {store_copy_dir}: {e}")
+            logger_local.error(f'Error running nfdump for {src_file} : {e}', exc_info=True)
+            return
 
-    logger_local.debug(f"{src_file} Removing temporary CSV file: {tmp_filename}")
-    if tmp_filename and os.path.exists(tmp_filename):
-        try:
-            os.remove(tmp_filename)
-        except OSError as e:
-            logger_local.warning(f"Could not remove temporary CSV file {tmp_filename}: {e}")
-            tmp_filename = None
+        info_return['toCSV'] = time.time() - nfdump_to_csv_start_time
+        logger_local.debug(f"{src_file} to CSV in {info_return['toCSV']:.2f}s")
 
-    ch_ingest_start_time = time.time()
-    try:
-        with open(tmp_parquetfile, 'rb') as f:
-            cmd, new_env = cmd_env_from_config(config)
-            cmd.append("--query")
-            cmd.append(f"INSERT INTO {config['ch_table']} FORMAT Parquet")
+        if store_copy_dir:
             try:
+                dest_csv = f"{store_copy_dir}/{os.path.basename(src_file)}.csv"
+                logger_local.debug(f"storing copy of temp CSV file in {dest_csv}")
+                shutil.copyfile(tmp_filename, dest_csv)
+            except Exception as e:
+                logger_local.warning(f"Could not copy temp CSV to {store_copy_dir}: {e}")
+
+        try:
+            tmp_file_pq, tmp_parquetfile = tempfile.mkstemp(
+                prefix=tmp_prefix, dir=custom_temp_dir, suffix=".parquet"
+            )
+            os.close(tmp_file_pq)
+            logger_local.debug(f"Created temporary Parquet file: {tmp_parquetfile}")
+        except Exception as e:
+            logger_local.error(f"Failed to create temporary Parquet file in '{custom_temp_dir or 'default temp'}': {e}", exc_info=True)
+            return
+
+        polars_processing_start_time = time.time()
+        current_step_time = time.time()
+
+        try:
+            logger_local.debug(f"Polars: Preparing to convert CSV {tmp_filename} to Parquet {tmp_parquetfile}")
+            skip_rows = 0
+            with open(tmp_filename, 'r', encoding='utf-8') as fp:
+                header_line = fp.readline().strip()
+                if header_line.startswith('ts,te,td') or header_line.startswith('firstSeen'):
+                    skip_rows = 1
+                    logger_local.debug(f"Polars: CSV header detected ('{header_line[:30]}...'), skipping first row.")
+                else:
+                    logger_local.debug(f"Polars: No obvious CSV header detected ('{header_line[:30]}...'), not skipping row.")
+
+            logger_local.debug(f"Polars: Header check took {time.time() - current_step_time:.4f}s")
+            current_step_time = time.time()
+
+            column_names_for_polars_read = csv_fields_if_fmt if config['use_fmt'] else nf_fields
+
+            csv_schema_overrides = {
+                "ts": pl.Utf8, "te": pl.Utf8,
+                "sa": pl.Utf8, "da": pl.Utf8, "nsa": pl.Utf8,
+                "sp": pl.Utf8, "dp": pl.Utf8, "pr": pl.Utf8,
+                "ipkt": pl.Utf8, "ibyt": pl.Utf8,
+                "in": pl.Utf8, "out": pl.Utf8,
+            }
+            if 'exp' in column_names_for_polars_read:
+                csv_schema_overrides['exp'] = pl.Utf8
+            elif 'exid' in column_names_for_polars_read:
+                csv_schema_overrides['exid'] = pl.Utf8
+
+            lf = pl.scan_csv(
+                source=tmp_filename,
+                has_header=False,
+                skip_rows=skip_rows,
+                new_columns=column_names_for_polars_read,
+                schema_overrides=csv_schema_overrides,
+                infer_schema_length=0
+            )
+            logger_local.debug(f"Polars: CSV scan initiated. Took {time.time() - current_step_time:.4f}s")
+            current_step_time = time.time()
+
+            lazy_schema_names = lf.collect_schema().names()
+
+            if not config['use_fmt']:
+                actual_drop_columns = [col for col in drop_columns if col in lazy_schema_names]
+                if actual_drop_columns:
+                    lf = lf.drop(actual_drop_columns)
+                    lazy_schema_names = [c for c in lazy_schema_names if c not in actual_drop_columns]
+                    logger_local.debug(f"Polars: Dropped columns (non-fmt): {actual_drop_columns}. Took {time.time() - current_step_time:.4f}s")
+                current_step_time = time.time()
+            elif 'exp' in lazy_schema_names:
+                lf = lf.rename({'exp': 'exid'})
+                lazy_schema_names = ['exid' if c == 'exp' else c for c in lazy_schema_names]
+                logger_local.debug(f"Polars: Renamed 'exp' to 'exid'. Took {time.time() - current_step_time:.4f}s")
+                current_step_time = time.time()
+
+            datetime_format_ms = "%Y-%m-%d %H:%M:%S%.3f"
+            datetime_format_no_ms = "%Y-%m-%d %H:%M:%S"
+
+            if "ts" in lazy_schema_names and "te" in lazy_schema_names:
+                lf = lf.with_columns([
+                    pl.coalesce([
+                        pl.col("ts").str.strptime(pl.Datetime, format=datetime_format_ms, strict=False, exact=False),
+                        pl.col("ts").str.strptime(pl.Datetime, format=datetime_format_no_ms, strict=False, exact=True)
+                    ]).alias("ts"),
+                    pl.coalesce([
+                        pl.col("te").str.strptime(pl.Datetime, format=datetime_format_ms, strict=False, exact=False),
+                        pl.col("te").str.strptime(pl.Datetime, format=datetime_format_no_ms, strict=False, exact=True)
+                    ]).alias("te"),
+                ])
+                logger_local.debug(f"Polars: Datetime conversion defined. Took {time.time() - current_step_time:.4f}s")
+                current_step_time = time.time()
+            else:
+                logger_local.warning("Polars: 'ts' or 'te' column not found in LazyFrame schema, skipping datetime conversion.")
+
+            numeric_col_map = {
+                "sp": pl.UInt16, "dp": pl.UInt16, "pr": pl.UInt8,
+                "ipkt": pl.UInt64, "ibyt": pl.UInt64,
+                "in": pl.UInt16, "out": pl.UInt16, "exid": pl.UInt16
+            }
+
+            cast_expressions = []
+            for col_name, target_type in numeric_col_map.items():
+                if col_name in lazy_schema_names:
+                    expr = (
+                        pl.col(col_name)
+                        .cast(pl.Float64, strict=False)
+                        .fill_null(0)
+                        .cast(target_type, strict=True)
+                    )
+                    cast_expressions.append(expr.alias(col_name))
+
+            if cast_expressions:
+                lf = lf.with_columns(cast_expressions)
+                logger_local.debug(f"Polars: Numeric column casts defined. Took {time.time() - current_step_time:.4f}s")
+                current_step_time = time.time()
+
+            if 'flowsrc' not in lazy_schema_names:
+                lf = lf.with_columns(pl.lit(config['flowsrc']).cast(pl.UInt16, strict=True).alias('flowsrc'))
+                lazy_schema_names.append('flowsrc')
+                logger_local.debug(f"Polars: 'flowsrc' column addition defined. Took {time.time() - current_step_time:.4f}s")
+                current_step_time = time.time()
+
+            final_columns_present_in_lf = [col for col in parquet_fields_target if col in lazy_schema_names]
+            lf = lf.select(final_columns_present_in_lf)
+            logger_local.debug(f"Polars: Final column selection defined ({final_columns_present_in_lf}). Took {time.time() - current_step_time:.4f}s")
+            current_step_time = time.time()
+
+            logger_local.debug(f"Polars: Executing LazyFrame plan -> {tmp_parquetfile} via sink_parquet.")
+            lf.sink_parquet(tmp_parquetfile, compression='snappy', statistics=True, row_group_size=100_000)
+            logger_local.debug(f"Polars: Parquet write via sink_parquet complete. Took {time.time() - current_step_time:.4f}s")
+
+        except PolarsError as e:
+            logger_local.error(f"Polars error during CSV to Parquet conversion for {src_file} (CSV: {tmp_filename}): {e}", exc_info=True)
+            return
+        except Exception as e:
+            logger_local.error(f"Unexpected error during CSV to Parquet conversion with Polars for {src_file}: {e}", exc_info=True)
+            return
+
+        info_return['toParquet'] = time.time() - polars_processing_start_time
+        logger_local.debug(f"{src_file} CSV to Parquet (Polars scan/sink) in {info_return['toParquet']:.2f}s")
+
+        if store_copy_dir:
+            try:
+                dest_parquet = f"{store_copy_dir}/{os.path.basename(src_file)}.parquet"
+                logger_local.debug(f"storing copy of temp Parquet file in {dest_parquet}")
+                shutil.copyfile(tmp_parquetfile, dest_parquet)
+            except Exception as e:
+                logger_local.warning(f"Could not copy temp Parquet to {store_copy_dir}: {e}")
+
+        # Удаляем временный CSV сразу до вставки в ClickHouse, чтобы освободить место в tmpfs
+        logger_local.debug(f"{src_file} Removing temporary CSV file: {tmp_filename}")
+        if tmp_filename and os.path.exists(tmp_filename):
+            try:
+                os.remove(tmp_filename)
+                tmp_filename = None
+            except OSError as e:
+                logger_local.warning(f"Could not remove temporary CSV file {tmp_filename}: {e}")
+
+        ch_ingest_start_time = time.time()
+        try:
+            with open(tmp_parquetfile, 'rb') as f:
+                cmd, new_env = cmd_env_from_config(config)
+                cmd.append("--query")
+                cmd.append(f"INSERT INTO {config['ch_table']} FORMAT Parquet")
                 process = subprocess.run(cmd, env=new_env, stdin=f, capture_output=True, text=False, check=False)
                 stderr_output = process.stderr.decode('utf-8', errors='replace').strip() if process.stderr else ""
                 stdout_output = process.stdout.decode('utf-8', errors='replace').strip() if process.stdout else ""
@@ -875,40 +945,32 @@ def convert(src_file: str,
                         logger_local.error(f"STDERR: {stderr_output}")
                     if stdout_output:
                         logger_local.error(f"STDOUT: {stdout_output}")
-                    if tmp_parquetfile and os.path.exists(tmp_parquetfile):
-                        os.remove(tmp_parquetfile)
                     return
                 elif stderr_output:
                     logger_local.warning(f"clickhouse-client stderr on successful INSERT for {src_file}: {stderr_output}")
 
-            except Exception as e:
-                logger_local.error(f"Error during subprocess run for clickhouse-client INSERT: {e}", exc_info=True)
-                if tmp_parquetfile and os.path.exists(tmp_parquetfile):
-                    os.remove(tmp_parquetfile)
-                return
+        except FileNotFoundError:
+            logger_local.error(f"Temporary parquet file {tmp_parquetfile} not found for import.")
+            tmp_parquetfile = None
+            return
+        except Exception as e:
+            logger_local.error(f'Error inserting into clickhouse: {e}', exc_info=True)
+            return
 
-    except FileNotFoundError:
-        logger_local.error(f"Temporary parquet file {tmp_parquetfile} not found for import.")
-        tmp_parquetfile = None
-        return
-    except Exception as e:
-        logger_local.error(f'Error inserting into clickhouse: {e}', exc_info=True)
-        if tmp_parquetfile and os.path.exists(tmp_parquetfile):
-            os.remove(tmp_parquetfile)
-        return
+        info_return['toCH'] = time.time() - ch_ingest_start_time
+        logger_local.debug(f"Parquet ingest in CH in {info_return['toCH']:.2f}s")
 
-    info_return['toCH'] = time.time() - ch_ingest_start_time
-    logger_local.debug(f"Parquet ingest in CH in {info_return['toCH']:.2f}s")
+        info_return['total_duration'] = time.time() - start_total
+        return info_return
 
-    logger_local.debug(f"{src_file} Removing temporary Parquet file: {tmp_parquetfile}")
-    if tmp_parquetfile and os.path.exists(tmp_parquetfile):
-        try:
-            os.remove(tmp_parquetfile)
-        except OSError as e:
-            logger_local.warning(f"Could not remove temporary Parquet file {tmp_parquetfile}: {e}")
-
-    info_return['total_duration'] = time.time() - start_total
-    return info_return
+    finally:
+        for path_var in (tmp_filename, tmp_parquetfile):
+            if path_var and os.path.exists(path_var):
+                try:
+                    os.remove(path_var)
+                    logger_local.debug(f"Removed temporary file: {path_var}")
+                except OSError as e:
+                    logger_local.warning(f"Could not remove temporary file {path_var}: {e}")
 
 
 ###############################################################################
@@ -1097,6 +1159,9 @@ def main():
         }
         create_db_and_table(config_for_import)
 
+        import_temp_dirs = [config_for_import.get('temp_dir') or tempfile.gettempdir()]
+        cleanup_stale_temp_files(import_temp_dirs)
+
         all_files_paths = [f for f in args.imports if f.is_file()]
         import_files_str_list = [str(f) for f in all_files_paths if re.fullmatch(r'nfcapd\.\d{12}', f.name)]
 
@@ -1121,7 +1186,7 @@ def main():
             workers,
             initializer=init_worker,
             initargs=(logfile, args.debug),
-            maxtasksperchild=10
+            maxtasksperchild=1
         )
 
         results_list_async = []
@@ -1191,9 +1256,13 @@ def main():
             if pool:
                 pool.close()
                 pool.join()
+            cleanup_stale_temp_files(import_temp_dirs)
             logger.info(f"Import finished. Total attempted: {processed_count}, Succeeded: {processed_count - failed_count}, Failed: {failed_count}")
 
     else:
+        watch_temp_dirs = [w.get('temp_dir') or tempfile.gettempdir() for w in watches]
+        cleanup_stale_temp_files(watch_temp_dirs)
+
         status_tracker = StatusTracker(workers=workers, enabled=args.status, watch_count=len(watches))
 
         logger.info(f"Initializing worker pool with {workers} workers (spawn, maxtasksperchild=10) for watch mode")
@@ -1226,11 +1295,15 @@ def main():
         sd_notify("READY=1")
         status_tracker.update(force=True)
 
+        last_temp_cleanup = time.time()
         try:
             while not sig_received:
                 time.sleep(1)
                 if status_tracker.enabled and status_tracker.has_active_work():
                     status_tracker.update()
+                if time.time() - last_temp_cleanup >= 60:
+                    cleanup_stale_temp_files(watch_temp_dirs)
+                    last_temp_cleanup = time.time()
         except KeyboardInterrupt:
             logger.info("KeyboardInterrupt during observer loop.")
             sig_received = True
@@ -1244,6 +1317,7 @@ def main():
             if pool:
                 pool.close()
                 pool.join()
+            cleanup_stale_temp_files(watch_temp_dirs)
             logger.info("Observer stopped, pool closed. Exiting.")
 
 
