@@ -21,7 +21,7 @@ from watchdog.observers import Observer
 from watchdog.events import RegexMatchingEventHandler
 
 program_name = os.path.basename(__file__)
-VERSION = "0.3.0-rowbin"
+VERSION = "0.3.1-rowbin"
 DEFAULT_CONVERTER_BIN = "/opt/nfcapd2rowbin/nfcapd2rowbin"
 DEFAULT_CONVERTER_THREADS = 4
 
@@ -55,10 +55,12 @@ class StatusTracker:
         self.has_systemd_socket = bool(os.environ.get("NOTIFY_SOCKET"))
 
         self._lock = threading.Lock()
-        self.checking = {}
-        self.in_pool = {}
-        self.extra_queued = 0
+        self.checking = {}     # filepath -> check_start_ts
+        self.queued = {}       # filepath -> queued_ts
+        self.active = {}       # filepath -> actual_processing_start_ts
+        self.extra_queued = 0  # used in --import mode for files not yet submitted to executor
         self.done_ok = 0
+        self.done_empty = 0
         self.done_err = 0
         self.last_result = ""
         self._last_sent_text = ""
@@ -77,19 +79,31 @@ class StatusTracker:
     def on_stability_cancel(self, filepath: str):
         with self._lock:
             self.checking.pop(filepath, None)
+            self.queued.pop(filepath, None)
         self.update()
 
-    def on_submitted(self, filepath: str):
+    def on_queued(self, filepath: str):
         with self._lock:
             self.checking.pop(filepath, None)
-            self.in_pool[filepath] = time.time()
+            self.queued[filepath] = time.time()
         self.update()
 
-    def on_completed(self, filepath: str, duration: float = None, ok: bool = True):
+    def on_started(self, filepath: str):
+        with self._lock:
+            self.checking.pop(filepath, None)
+            self.queued.pop(filepath, None)
+            self.active[filepath] = time.time()
+        self.update()
+
+    def on_completed(self, filepath: str, duration: float = None, ok: bool = True, empty: bool = False):
         name = os.path.basename(filepath) if filepath else "?"
         with self._lock:
-            self.in_pool.pop(filepath, None)
-            if ok:
+            self.queued.pop(filepath, None)
+            self.active.pop(filepath, None)
+            if ok and empty:
+                self.done_empty += 1
+                self.last_result = f"{name} (empty)"
+            elif ok:
                 self.done_ok += 1
                 self.last_result = f"{name} ({duration:.1f}s)" if duration is not None else name
             else:
@@ -99,24 +113,32 @@ class StatusTracker:
 
     def has_active_work(self) -> bool:
         with self._lock:
-            return bool(self.in_pool or self.checking or self.extra_queued)
+            return bool(self.active or self.queued or self.checking or self.extra_queued)
 
     def _build_status_text_locked(self) -> str:
         now = time.time()
-        stats = f"Done: {self.done_ok} (err: {self.done_err})"
+        if self.done_empty > 0:
+            stats = f"Done: {self.done_ok} (empty: {self.done_empty}, err: {self.done_err})"
+        else:
+            stats = f"Done: {self.done_ok} (err: {self.done_err})"
 
-        if self.in_pool:
-            items = list(self.in_pool.items())
-            running = items[:self.workers]
-            queued = max(0, len(items) - self.workers) + self.extra_queued
+        total_queued = len(self.queued) + self.extra_queued
 
+        if self.active:
             running_desc = [
                 f"{os.path.basename(path)} ({int(now - ts)}s)"
-                for path, ts in running
+                for path, ts in list(self.active.items())
             ]
             parts = [f"Processing: {', '.join(running_desc)}"]
-            if queued > 0:
-                parts.append(f"Queue: {queued}")
+            if total_queued > 0:
+                parts.append(f"Queue: {total_queued}")
+            if self.checking:
+                parts.append(f"Stability check: {len(self.checking)}")
+            parts.append(stats)
+            return " | ".join(parts)
+
+        if total_queued > 0:
+            parts = [f"Queue: {total_queued}"]
             if self.checking:
                 parts.append(f"Stability check: {len(self.checking)}")
             parts.append(stats)
@@ -125,14 +147,7 @@ class StatusTracker:
         if self.checking:
             names = [os.path.basename(p) for p in list(self.checking.keys())[:2]]
             suffix = f" (+{len(self.checking) - 2})" if len(self.checking) > 2 else ""
-            parts = [f"Stability check ({len(self.checking)}): {', '.join(names)}{suffix}"]
-            if self.extra_queued > 0:
-                parts.append(f"Queue: {self.extra_queued}")
-            parts.append(stats)
-            return " | ".join(parts)
-
-        if self.extra_queued > 0:
-            return f"Queued: {self.extra_queued} | {stats}"
+            return f"Stability check ({len(self.checking)}): {', '.join(names)}{suffix} | {stats}"
 
         if self.last_result:
             return f"Idle | {stats} | Last: {self.last_result}"
@@ -189,18 +204,28 @@ class Handler(RegexMatchingEventHandler):
 
     def completed_callback(self, result, original_source_file):
         total_duration = None
+        is_empty = False
         if result:
             total_duration = result.get('total_duration', 0.0)
+            is_empty = bool(result.get('empty', False))
             stats_line = result.get('stats', '')
-            logger.info(f"Completed: {result['src']} in {total_duration:.2f}s")
-            if stats_line:
-                logger.info(f"\t {stats_line}")
+            if is_empty:
+                logger.info(f"Skipped empty: {result['src']} (0 flow records) in {total_duration:.2f}s")
+            else:
+                logger.info(f"Completed: {result['src']} in {total_duration:.2f}s")
+                if stats_line:
+                    logger.info(f"\t {stats_line}")
         else:
             logger.warning(f"Completed callback received None result for {original_source_file}.")
 
         self._remove_from_processing(original_source_file, "after completion")
         if self.status_tracker:
-            self.status_tracker.on_completed(original_source_file, duration=total_duration, ok=bool(result))
+            self.status_tracker.on_completed(
+                original_source_file,
+                duration=total_duration,
+                ok=bool(result),
+                empty=is_empty,
+            )
 
     def error_callback(self, error, original_source_file):
         logger.error(f"Error from worker for {original_source_file}: {error}", exc_info=True)
@@ -251,11 +276,11 @@ class Handler(RegexMatchingEventHandler):
                                 f"File {os.path.basename(source_file)} is stable for "
                                 f"{stable_duration:.2f}s (>= {self.stability_delay}s). Submitting."
                             )
-                            fut = self.executor.submit(convert, source_file, self.config)
+                            if self.status_tracker:
+                                self.status_tracker.on_queued(source_file)
+                            fut = self.executor.submit(convert, source_file, self.config, self.status_tracker)
                             fut.add_done_callback(lambda f, sf=source_file: self._on_future_done(f, sf))
                             submitted_to_pool = True
-                            if self.status_tracker:
-                                self.status_tracker.on_submitted(source_file)
                             return
 
                 except FileNotFoundError:
@@ -498,11 +523,14 @@ def create_db_and_table(config):
 
 
 # ------------------------------------------------------------------------------
-def convert(src_file: str, config):
+def convert(src_file: str, config, status_tracker=None):
     """
     Streams an nfcapd file directly into ClickHouse via `nfcapd2rowbin | clickhouse-client FORMAT RowBinary`.
     Uses zero temporary files and minimal memory.
     """
+    if status_tracker:
+        status_tracker.on_started(src_file)
+
     start_total = time.time()
     if not os.path.isfile(src_file):
         raise FileNotFoundError(src_file)
@@ -543,7 +571,7 @@ def convert(src_file: str, config):
     try:
         p_conv = subprocess.Popen(conv_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         p_ch = subprocess.Popen(ch_cmd, env=new_env, stdin=p_conv.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        p_conv.stdout.close()  # allow p_conv to receive SIGPIPE if clickhouse-client exits early
+        p_conv.stdout.close()
 
         conv_stderr_chunks = []
 
@@ -570,6 +598,15 @@ def convert(src_file: str, config):
                 logger.error(f"clickhouse-client STDERR: {ch_err_text}")
             return None
 
+        # Пустой nfcapd-файл (0 flow records): clickhouse-client возвращает Code 108 (NO_DATA_TO_INSERT)
+        if p_ch.returncode == 108 and "0 flow records" in conv_err_text:
+            return {
+                'src': src_file,
+                'total_duration': time.time() - start_total,
+                'stats': conv_err_text,
+                'empty': True,
+            }
+
         if p_ch.returncode != 0:
             logger.error(f"clickhouse-client error during RowBinary INSERT for {src_file} (Code: {p_ch.returncode}):")
             if ch_err_text:
@@ -585,6 +622,7 @@ def convert(src_file: str, config):
             'src': src_file,
             'total_duration': time.time() - start_total,
             'stats': conv_err_text,
+            'empty': False,
         }
 
     finally:
@@ -789,9 +827,9 @@ def main():
         def submit_next_import_locked():
             if not sig_received and import_files_str_list:
                 imp = import_files_str_list.pop(0)
-                status_tracker.on_submitted(imp)
+                status_tracker.on_queued(imp)
                 status_tracker.set_extra_queue(len(import_files_str_list))
-                fut = executor.submit(convert, imp, config_for_import)
+                fut = executor.submit(convert, imp, config_for_import, status_tracker)
                 fut.add_done_callback(lambda f, f_cap=imp: on_import_done(f, f_cap))
             else:
                 status_tracker.set_extra_queue(len(import_files_str_list))
@@ -799,21 +837,26 @@ def main():
         def on_import_done(fut, original_file):
             nonlocal processed_count, failed_count
             ok = False
+            empty = False
             dur = None
             try:
                 res = fut.result()
                 if res:
                     ok = True
+                    empty = bool(res.get('empty', False))
                     dur = res.get('total_duration', 0)
-                    logger.info(f"Completed import: {res.get('src', original_file)} in {dur:.2f}s")
-                    if res.get('stats'):
-                        logger.info(f"\t {res['stats']}")
+                    if empty:
+                        logger.info(f"Skipped empty import: {res.get('src', original_file)} (0 flow records)")
+                    else:
+                        logger.info(f"Completed import: {res.get('src', original_file)} in {dur:.2f}s")
+                        if res.get('stats'):
+                            logger.info(f"\t {res['stats']}")
                 else:
                     logger.warning(f"Import worker failed for {original_file}.")
             except Exception as err:
                 logger.error(f"Error importing {original_file}: {err}", exc_info=True)
 
-            status_tracker.on_completed(original_file, duration=dur, ok=ok)
+            status_tracker.on_completed(original_file, duration=dur, ok=ok, empty=empty)
             with import_lock:
                 if not ok:
                     failed_count += 1
