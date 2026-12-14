@@ -351,6 +351,82 @@ View color logs (INFO/ERROR/DEBUG)
 journalctl -f -u nfdump2clickhouse --output=cat
 ```
 
+## `nfcapd2rowbin` — Native ClickHouse `RowBinary` Converter
+
+`nfcapd2rowbin` is a lightweight Rust CLI utility that directly reads binary `nfcapd` files (`nffile` v2 layout, `nfxV3` records, supporting `zstd`, `lz4`, and uncompressed blocks), decompresses data blocks in parallel using `rayon`, and streams ClickHouse `RowBinary` records directly to `stdout`.
+
+It also supports text verification modes (`--csv`, `--limit N`) and conversion metrics (`--stats`), and builds as a standalone static binary via Docker without installing a Rust toolchain on the host.
+
+---
+
+### What It Replaces & Problems Solved
+
+Previously, the ingestion pipeline worked as follows:
+`nfdump -o csv` → temporary `.csv` → `Polars` → temporary `.parquet` → `clickhouse-client`
+
+`nfcapd2rowbin` replaces **the entire `nfdump` + `Polars` + temporary-file stage**, streaming binary rows directly into `clickhouse-client` over a pipe:
+`nfcapd2rowbin | clickhouse-client FORMAT RowBinary`
+
+**Key problems solved:**
+- **Eliminates single-threaded text serialization:** `nfcapd` already stores fields in binary form; `nfcapd2rowbin` avoids formatting millions of rows into gigabytes of CSV text and parsing them back in Polars.
+- **Zero temporary files (CSV/Parquet):** uses **0 bytes** of disk / `tmpfs` / `zram` I/O and eliminates the risk of running out of RAM/disk due to orphaned temp files after crashes or restarts.
+- **Fixes high memory retention:** drops worker RSS memory usage from ~3.2 GB (Polars/`jemalloc` arenas) down to **< 80 MB**.
+
+---
+
+### Performance Gains (Measured on ~15–19M Flow Files with HDD)
+
+| Stage | Before (`nfdump` + `Polars`) | After (`nfcapd2rowbin`) | Improvement |
+|---|---|---|---|
+| Data conversion / prep | 68 – 99s | < 7.3s (streamed) | **> 10x faster** (~90% reduction) |
+| End-to-end ClickHouse ingestion | 84 – 119s | 14 – 26s | **~4x faster** (~75% reduction) |
+| Temporary storage (`tmpfs` / `zram`) | Several GB per file | **0 bytes** | Completely eliminated |
+| Worker memory footprint (RSS) | Up to ~3.2 GB | **~40–80 MB** | **~40x lower** |
+
+---
+
+### Exported Fields & Data Types
+
+`nfcapd2rowbin` exports a **strictly fixed schema of 14 fields** (exactly **49 bytes** per `RowBinary` row). All other `nfdump` V3 extensions (IPv6, MAC, VLAN, AS, MPLS, payload, etc.) are skipped.
+
+| # | Column | ClickHouse Type | Size | Source in `nfcapd` (`nfxV3`) |
+|---|---|---|---|---|
+| 1 | `ts` | `DateTime` (`UInt32`) | 4 B | `EXgenericFlow.msecFirst / 1000` (fallback: `msecEvent`) |
+| 2 | `te` | `DateTime` (`UInt32`) | 4 B | `EXgenericFlow.msecLast / 1000` (fallback: `msecEvent` / `ts`) |
+| 3 | `sa` | `IPv4` (`UInt32`) | 4 B | `EXipv4Flow.srcAddr` |
+| 4 | `da` | `IPv4` (`UInt32`) | 4 B | `EXipv4Flow.dstAddr` |
+| 5 | `sp` | `UInt16` | 2 B | `EXgenericFlow.srcPort` |
+| 6 | `dp` | `UInt16` | 2 B | `EXgenericFlow.dstPort` |
+| 7 | `pr` | `UInt8` | 1 B | `EXgenericFlow.proto` |
+| 8 | `ipkt` | `UInt64` | 8 B | `EXgenericFlow.inPackets` |
+| 9 | `ibyt` | `UInt64` | 8 B | `EXgenericFlow.inBytes` |
+| 10 | `nsa` | `IPv4` (`UInt32`) | 4 B | `EXnatXlateIPv4.xlateSrcAddr` (`0.0.0.0` if absent) |
+| 11 | `in` | `UInt16` | 2 B | `EXflowMisc.input` (`0` if absent) |
+| 12 | `out` | `UInt16` | 2 B | `EXflowMisc.output` (`0` if absent) |
+| 13 | `exid` | `UInt16` | 2 B | `recordHeaderV3.exporterID` |
+| 14 | `flowsrc` | `UInt16` | 2 B | CLI `--flowsrc` flag (config section ID) |
+
+---
+
+### Adding or Modifying Fields
+
+For maximum throughput, the field layout is hardcoded rather than driven by a runtime config—ClickHouse `RowBinary` is a headerless raw byte stream with fixed column order.
+
+To add, remove, or reorder fields, update the following **3 places** in sync:
+
+1. **`nfcapd2rowbin/src/main.rs`:**
+   - Extension ID constants (`EX_*_ID` from `nfxV3.h`), the `FlowRow` struct, and `ROW_BYTES`
+   - Binary element decoding in `parse_v3_record()` (`match el_type`)
+   - Output serialization order in `parse_payload()` (and `--csv` formatting if used)
+   - Rebuild the static binary:
+     ```bash
+     DOCKER_BUILDKIT=1 docker build --network=host --output=. .
+     ```
+2. **`nfdump2clickhouse.py`:**
+   - The column list in `insert_query` inside `_run_pipe_once()` (must match the exact byte order written by `parse_payload()`).
+3. **`schema.sql`:**
+   - Matching column names and ClickHouse data types in `CREATE TABLE`.
+
 
 ## Example queries
 
