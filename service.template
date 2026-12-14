@@ -3,11 +3,13 @@ Description=nfdump to clickhouse converter
 
 [Service]
 Type=simple
+NotifyAccess=main
 Restart=always
 RestartSec=1
 User=root
 WorkingDirectory=$PWD
-ExecStart=$PWD/venv/bin/python nfdump2clickhouse.py -c /usr/local/etc/nfdump2clickhouse.conf --debug
+ExecStart=$PWD/venv/bin/python nfdump2clickhouse.py -c /usr/local/etc/nfdump2clickhouse.conf  --status
+#ExecStart=$PWD/venv/bin/python nfdump2clickhouse.py -c /usr/local/etc/nfdump2clickhouse.conf --debug
 
 [Install]
 WantedBy=multi-user.target

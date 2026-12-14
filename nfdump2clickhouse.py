@@ -16,6 +16,7 @@ import shutil
 import tempfile
 import subprocess
 import threading
+import socket
 import multiprocessing
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -28,20 +29,159 @@ from watchdog.observers import Observer
 from watchdog.events import RegexMatchingEventHandler
 
 program_name = os.path.basename(__file__)
-VERSION = "0.2.10"
+VERSION = "0.2.11"
 logger = logging.getLogger(program_name)
 
 sig_received = False
 
 
 ###############################################################################
+def sd_notify(message: str) -> bool:
+    """
+    Sends a notification message to systemd via NOTIFY_SOCKET (if running under systemd).
+    Uses Python stdlib only, fails silently if socket is unavailable.
+    """
+    sock_path = os.environ.get("NOTIFY_SOCKET")
+    if not sock_path:
+        return False
+    try:
+        if sock_path.startswith("@"):
+            sock_path = "\0" + sock_path[1:]
+        elif sock_path.startswith("vsock:"):
+            return False
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.connect(sock_path)
+            sock.sendall(message.encode("utf-8"))
+        return True
+    except Exception:
+        return False
+
+
+class StatusTracker:
+    """
+    Thread-safe tracker for live service status (stability checks, active workers,
+    queued files, and completed counters). Reports via systemd STATUS= or console.
+    """
+    def __init__(self, workers=1, enabled=False, watch_count=0):
+        self.workers = max(1, int(workers))
+        self.enabled = enabled
+        self.watch_count = watch_count
+        self.has_systemd_socket = bool(os.environ.get("NOTIFY_SOCKET"))
+
+        self._lock = threading.Lock()
+        self.checking = {}        # filepath -> start_ts
+        self.in_pool = {}         # filepath -> submitted_ts (insertion ordered)
+        self.extra_queued = 0     # used in --import mode for files not yet submitted to pool
+        self.done_ok = 0
+        self.done_err = 0
+        self.last_result = ""
+        self._last_sent_text = ""
+        self._last_console_ts = 0.0
+
+    def set_extra_queue(self, count: int):
+        with self._lock:
+            self.extra_queued = max(0, int(count))
+        self.update()
+
+    def on_stability_start(self, filepath: str):
+        with self._lock:
+            self.checking[filepath] = time.time()
+        self.update()
+
+    def on_stability_cancel(self, filepath: str):
+        with self._lock:
+            self.checking.pop(filepath, None)
+        self.update()
+
+    def on_submitted(self, filepath: str):
+        with self._lock:
+            self.checking.pop(filepath, None)
+            self.in_pool[filepath] = time.time()
+        self.update()
+
+    def on_completed(self, filepath: str, duration: float = None, ok: bool = True):
+        name = os.path.basename(filepath) if filepath else "?"
+        with self._lock:
+            self.in_pool.pop(filepath, None)
+            if ok:
+                self.done_ok += 1
+                self.last_result = f"{name} ({duration:.1f}s)" if duration is not None else name
+            else:
+                self.done_err += 1
+                self.last_result = f"{name} (FAILED)"
+        self.update()
+
+    def has_active_work(self) -> bool:
+        with self._lock:
+            return bool(self.in_pool or self.checking or self.extra_queued)
+
+    def _build_status_text_locked(self) -> str:
+        now = time.time()
+        stats = f"Done: {self.done_ok} (err: {self.done_err})"
+
+        if self.in_pool:
+            items = list(self.in_pool.items())
+            running = items[:self.workers]
+            queued = max(0, len(items) - self.workers) + self.extra_queued
+
+            running_desc = [
+                f"{os.path.basename(path)} ({int(now - ts)}s)"
+                for path, ts in running
+            ]
+            parts = [f"Processing: {', '.join(running_desc)}"]
+            if queued > 0:
+                parts.append(f"Queue: {queued}")
+            if self.checking:
+                parts.append(f"Stability check: {len(self.checking)}")
+            parts.append(stats)
+            return " | ".join(parts)
+
+        if self.checking:
+            names = [os.path.basename(p) for p in list(self.checking.keys())[:2]]
+            suffix = f" (+{len(self.checking) - 2})" if len(self.checking) > 2 else ""
+            parts = [f"Stability check ({len(self.checking)}): {', '.join(names)}{suffix}"]
+            if self.extra_queued > 0:
+                parts.append(f"Queue: {self.extra_queued}")
+            parts.append(stats)
+            return " | ".join(parts)
+
+        if self.extra_queued > 0:
+            return f"Queued: {self.extra_queued} | {stats}"
+
+        if self.last_result:
+            return f"Idle | {stats} | Last: {self.last_result}"
+        if self.watch_count > 0:
+            return f"Idle | Watching {self.watch_count} dir(s) | {stats}"
+        return f"Idle | {stats}"
+
+    def update(self, force: bool = False):
+        if not self.enabled:
+            return
+        with self._lock:
+            text = self._build_status_text_locked()
+            now = time.time()
+            changed = (text != self._last_sent_text)
+            if not force and not changed and (now - self._last_console_ts < 5.0):
+                return
+            self._last_sent_text = text
+
+        if self.has_systemd_socket:
+            sd_notify(f"STATUS={text}")
+        else:
+            if changed or force or (time.time() - self._last_console_ts >= 15.0):
+                self._last_console_ts = time.time()
+                logger.info(f"[STATUS] {text}")
+
+
+###############################################################################
 class Handler(RegexMatchingEventHandler):
 
-    def __init__(self, pool, config):
+    def __init__(self, pool, config, status_tracker=None):
         super().__init__(regexes=[r'.*/nfcapd\.\d{12}$'],
                          ignore_directories=True)
         self.config = config
         self.pool = pool
+        self.status_tracker = status_tracker
 
         self.stability_delay = int(config.get('stability_delay_seconds', 5))
         self.stability_checks = int(config.get('stability_max_checks', 10))
@@ -65,6 +205,7 @@ class Handler(RegexMatchingEventHandler):
                 logger.debug(f"File {filepath} was not in processing_files set ({context}).")
 
     def completed_callback(self, result, original_source_file):
+        total_duration = None
         if result:
             total_duration = result.get(
                 'total_duration',
@@ -80,10 +221,18 @@ class Handler(RegexMatchingEventHandler):
             logger.warning(f"Completed callback received None result for {original_source_file}.")
 
         self._remove_from_processing(original_source_file, "after completion")
+        if self.status_tracker:
+            self.status_tracker.on_completed(
+                original_source_file,
+                duration=total_duration,
+                ok=bool(result)
+            )
 
     def error_callback(self, error, original_source_file):
         logger.error(f"Error from worker pool for {original_source_file}: {error}", exc_info=True)
         self._remove_from_processing(original_source_file, "after error")
+        if self.status_tracker:
+            self.status_tracker.on_completed(original_source_file, ok=False)
 
     def _check_stability_and_submit(self, source_file):
         """
@@ -142,6 +291,8 @@ class Handler(RegexMatchingEventHandler):
                                 error_callback=lambda err, sf_captured=source_file: self.error_callback(err, sf_captured)
                             )
                             submitted_to_pool = True
+                            if self.status_tracker:
+                                self.status_tracker.on_submitted(source_file)
                             return
 
                 except FileNotFoundError:
@@ -162,6 +313,8 @@ class Handler(RegexMatchingEventHandler):
         finally:
             if not submitted_to_pool:
                 self._remove_from_processing(source_file, "pre-submission exit")
+                if self.status_tracker:
+                    self.status_tracker.on_stability_cancel(source_file)
 
     def _schedule_stability_check(self, path, event_type):
         if self._stopped or sig_received:
@@ -177,11 +330,16 @@ class Handler(RegexMatchingEventHandler):
             self.processing_files.add(path)
 
         logger.debug(f"Added {path} to processing_files set ({event_type} event). Scheduling stability check.")
+        if self.status_tracker:
+            self.status_tracker.on_stability_start(path)
+
         try:
             self._stability_executor.submit(self._check_stability_and_submit, path)
         except Exception as e:
             logger.error(f"Failed to schedule stability check for {path}: {e}")
             self._remove_from_processing(path, "executor submit failure")
+            if self.status_tracker:
+                self.status_tracker.on_stability_cancel(path)
 
     def on_moved(self, event):
         logger.debug(f'Received moved event - {event.dest_path}')
@@ -348,6 +506,10 @@ def parser_add_arguments():
 
     parser.add_argument("--debug",
                         help="show debug output",
+                        action="store_true")
+
+    parser.add_argument("--status",
+                        help="report live dynamic status to systemd (Status: line in systemctl status) or console",
                         action="store_true")
 
     parser.add_argument("-V", "--version",
@@ -952,6 +1114,8 @@ def main():
             logger.warning("No valid nfcapd files found in the import list.")
             sys.exit(0)
 
+        status_tracker = StatusTracker(workers=workers, enabled=args.status)
+
         logger.info(f"Initializing worker pool with {workers} workers (spawn, maxtasksperchild=10) for import mode")
         pool = mp_ctx.Pool(
             workers,
@@ -962,73 +1126,76 @@ def main():
 
         results_list_async = []
 
-        def import_completed_callback(result):
-            nonlocal processed_count, total_to_process, failed_count, import_files_str_list, pool, config_for_import, results_list_async
+        def submit_next_import():
+            if not sig_received and import_files_str_list:
+                imp = import_files_str_list.pop(0)
+                status_tracker.on_submitted(imp)
+                status_tracker.set_extra_queue(len(import_files_str_list))
+                res = pool.apply_async(
+                    convert, args=(imp, config_for_import, logger.level),
+                    callback=lambda r, f_cap=imp: import_completed_callback(r, f_cap),
+                    error_callback=lambda e, f_cap=imp: import_error_callback(e, f_cap)
+                )
+                results_list_async.append(res)
+            else:
+                status_tracker.set_extra_queue(len(import_files_str_list))
+
+        def import_completed_callback(result, original_file):
+            nonlocal processed_count, total_to_process, failed_count
+            dur = result.get('total_duration', 0) if result else None
             if result:
-                src = result.get('src', '?')
-                dur = result.get('total_duration', 0)
+                src = result.get('src', original_file)
                 logger.info(f"Completed import: {src} in {dur:.2f}s")
             else:
-                logger.warning("Import worker completed but returned None (potential early failure).")
+                logger.warning(f"Import worker completed for {original_file} but returned None.")
 
+            status_tracker.on_completed(original_file, duration=dur, ok=bool(result))
             processed_count += 1
             logger.info(f"{len(import_files_str_list)} left in queue, {processed_count}/{total_to_process} processed, {failed_count} failed")
 
-            if not sig_received and import_files_str_list:
-                imp = import_files_str_list.pop(0)
-                res = pool.apply_async(
-                    convert, args=(imp, config_for_import, logger.level),
-                    callback=import_completed_callback,
-                    error_callback=import_error_callback
-                )
-                results_list_async.append(res)
-            elif not import_files_str_list and processed_count == total_to_process:
+            submit_next_import()
+            if not import_files_str_list and processed_count == total_to_process:
                 logger.info("All import tasks submitted and completed/failed.")
 
-        def import_error_callback(error):
-            nonlocal processed_count, failed_count, total_to_process, import_files_str_list, pool, config_for_import, results_list_async
-            logger.error(f"Error from worker pool during import: {str(error)}", exc_info=True)
+        def import_error_callback(error, original_file):
+            nonlocal processed_count, failed_count, total_to_process
+            logger.error(f"Error from worker pool during import of {original_file}: {str(error)}", exc_info=True)
+            status_tracker.on_completed(original_file, ok=False)
             failed_count += 1
             processed_count += 1
             logger.info(f"{len(import_files_str_list)} left in queue, {processed_count}/{total_to_process} processed, {failed_count} failed")
 
-            if not sig_received and import_files_str_list:
-                imp = import_files_str_list.pop(0)
-                res = pool.apply_async(
-                    convert, args=(imp, config_for_import, logger.level),
-                    callback=import_completed_callback,
-                    error_callback=import_error_callback
-                )
-                results_list_async.append(res)
-            elif not import_files_str_list and processed_count == total_to_process:
+            submit_next_import()
+            if not import_files_str_list and processed_count == total_to_process:
                 logger.info("All import tasks submitted and completed/failed (error path).")
 
         init_sub_nr = min(workers, len(import_files_str_list))
         logger.info(f"Submitting initial {init_sub_nr} import tasks...")
         for _ in range(init_sub_nr):
-            if import_files_str_list:
-                f_imp = import_files_str_list.pop(0)
-                res = pool.apply_async(
-                    convert, args=(f_imp, config_for_import, logger.level),
-                    callback=import_completed_callback,
-                    error_callback=import_error_callback
-                )
-                results_list_async.append(res)
+            submit_next_import()
+
+        sd_notify("READY=1")
+        status_tracker.update(force=True)
 
         try:
             while processed_count < total_to_process and not sig_received:
                 time.sleep(1)
+                if status_tracker.enabled and status_tracker.has_active_work():
+                    status_tracker.update()
         except KeyboardInterrupt:
             logger.info("KeyboardInterrupt during import wait loop.")
             sig_received = True
         finally:
             logger.info("Import loop finished or interrupted. Closing pool.")
+            sd_notify("STOPPING=1\nSTATUS=Stopping...")
             if pool:
                 pool.close()
                 pool.join()
             logger.info(f"Import finished. Total attempted: {processed_count}, Succeeded: {processed_count - failed_count}, Failed: {failed_count}")
 
     else:
+        status_tracker = StatusTracker(workers=workers, enabled=args.status, watch_count=len(watches))
+
         logger.info(f"Initializing worker pool with {workers} workers (spawn, maxtasksperchild=10) for watch mode")
         pool = mp_ctx.Pool(
             workers,
@@ -1047,7 +1214,7 @@ def main():
             watch_conf_item.setdefault('stability_max_checks', 10)
             watch_conf_item.setdefault('stability_check_interval_seconds', 1.0)
 
-            event_handler = Handler(pool, watch_conf_item)
+            event_handler = Handler(pool, watch_conf_item, status_tracker=status_tracker)
             handlers_list.append(event_handler)
             observer.schedule(event_handler, watch_conf_item['watchdir'], recursive=True)
             logger.info(
@@ -1056,14 +1223,20 @@ def main():
             )
 
         observer.start()
+        sd_notify("READY=1")
+        status_tracker.update(force=True)
+
         try:
             while not sig_received:
                 time.sleep(1)
+                if status_tracker.enabled and status_tracker.has_active_work():
+                    status_tracker.update()
         except KeyboardInterrupt:
             logger.info("KeyboardInterrupt during observer loop.")
             sig_received = True
         finally:
             logger.info("Stopping observer and closing pool (watch mode)...")
+            sd_notify("STOPPING=1\nSTATUS=Stopping...")
             for h in handlers_list:
                 h.stop()
             observer.stop()
