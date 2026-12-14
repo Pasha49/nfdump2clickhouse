@@ -21,9 +21,41 @@ from watchdog.observers import Observer
 from watchdog.events import RegexMatchingEventHandler
 
 program_name = os.path.basename(__file__)
-VERSION = "0.3.2-rowbin"
+VERSION = "0.3.3-rowbin"
 DEFAULT_CONVERTER_BIN = "/opt/nfcapd2rowbin/nfcapd2rowbin"
 DEFAULT_CONVERTER_THREADS = 4
+DEFAULT_SCHEMA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
+
+DEFAULT_SCHEMA_FALLBACK = """\
+CREATE DATABASE IF NOT EXISTS `{db_name}`;
+CREATE TABLE IF NOT EXISTS `{db_name}`.`{table_name}`
+(
+    `ts` DateTime DEFAULT 0 CODEC(DoubleDelta, LZ4),
+    `te` DateTime DEFAULT 0 CODEC(DoubleDelta, LZ4),
+    `sa` IPv4 CODEC(ZSTD(3)),
+    `da` IPv4 CODEC(ZSTD(3)),
+    `sp` UInt16 DEFAULT 0 CODEC(T64, ZSTD(1)),
+    `dp` UInt16 DEFAULT 0 CODEC(T64, ZSTD(1)),
+    `pr` UInt8 CODEC(T64, ZSTD(1)),
+    `ipkt` UInt64 CODEC(T64, ZSTD(1)),
+    `ibyt` UInt64 CODEC(T64, ZSTD(1)),
+    `nsa` IPv4 CODEC(ZSTD(3)),
+    `in` UInt16 DEFAULT 0 CODEC(T64, ZSTD(1)),
+    `out` UInt16 DEFAULT 0 CODEC(T64, ZSTD(1)),
+    `exid` UInt16 DEFAULT 0,
+    `flowsrc` UInt16 DEFAULT 0,
+    INDEX idx_nsa nsa TYPE bloom_filter(0.01) GRANULARITY 1
+)
+ENGINE = MergeTree
+PARTITION BY toYYYYMMDD(ts)
+PRIMARY KEY (ts, te, sa, da, dp)
+ORDER BY (ts, te, sa, da, dp, sp)
+TTL te + toIntervalDay({ttl_days})
+SETTINGS
+    index_granularity = 8192,
+    min_age_to_force_merge_seconds = 172800,
+    min_age_to_force_merge_on_partition_only = 1;
+"""
 
 NON_RETRYABLE_CH_CODES = {
     16,   # NO_SUCH_COLUMN_IN_TABLE
@@ -45,9 +77,6 @@ _table_init_lock = threading.Lock()
 
 ###############################################################################
 def _interruptible_sleep(seconds: float) -> bool:
-    """
-    Sleeps up to `seconds`. Returns True immediately if sig_received becomes True.
-    """
     end = time.time() + max(0.0, seconds)
     while not sig_received:
         remaining = end - time.time()
@@ -58,9 +87,6 @@ def _interruptible_sleep(seconds: float) -> bool:
 
 
 def extract_clickhouse_error_code(returncode: int, stderr_text: str) -> int:
-    """
-    Extracts exact ClickHouse exception code from STDERR (since Linux exit codes are mod 256).
-    """
     if stderr_text:
         match = re.search(r'Code:\s*(\d+)', stderr_text)
         if match:
@@ -93,10 +119,10 @@ class StatusTracker:
         self.has_systemd_socket = bool(os.environ.get("NOTIFY_SOCKET"))
 
         self._lock = threading.Lock()
-        self.checking = {}     # filepath -> check_start_ts
-        self.queued = {}       # filepath -> queued_ts
-        self.active = {}       # filepath -> actual_processing_start_ts
-        self.waiting = {}      # filepath -> (attempt, next_retry_ts, reason)
+        self.checking = {}
+        self.queued = {}
+        self.active = {}
+        self.waiting = {}
         self.extra_queued = 0
         self.done_ok = 0
         self.done_empty = 0
@@ -485,6 +511,7 @@ def parser_add_arguments():
     parser.add_argument('-n', help="Kept for CLI compatibility (unused with nfcapd2rowbin)", action="store_true")
     parser.add_argument("--converter-bin", metavar="path", help=f"Path to nfcapd2rowbin (default: {DEFAULT_CONVERTER_BIN})", default=None)
     parser.add_argument("--threads", metavar="N", type=int, help=f"Threads per nfcapd2rowbin process (default: {DEFAULT_CONVERTER_THREADS})", default=DEFAULT_CONVERTER_THREADS)
+    parser.add_argument("--schema-file", metavar="path", help=f"SQL file for DB/table creation (default: {DEFAULT_SCHEMA_FILE})", default=None)
     parser.add_argument("--ch-max-retries", metavar="N", type=int, help="Max ClickHouse retries per file (0 = unlimited, default: 0)", default=0)
     parser.add_argument("--ch-retry-delay", metavar="sec", type=float, help="Initial retry delay in seconds (default: 5)", default=5.0)
     parser.add_argument("--ch-retry-max-delay", metavar="sec", type=float, help="Max retry delay in seconds (default: 60)", default=60.0)
@@ -507,6 +534,44 @@ def resolve_converter_bin(path_hint=None):
     return None
 
 
+def load_schema_sql(config, db_name: str, table_name: str, ttl_days) -> str:
+    """
+    Loads SQL template from `ch_schema_file` (or default schema.sql next to script),
+    strips `--` comment lines, and substitutes {db_name}, {table_name}, {ttl_days}.
+    """
+    explicit_path = config.get('ch_schema_file')
+    if explicit_path:
+        if not os.path.isfile(explicit_path):
+            raise FileNotFoundError(f"Configured schema file not found: {explicit_path}")
+        schema_path = explicit_path
+        logger.debug(f"Loading ClickHouse schema from configured file: {schema_path}")
+        with open(schema_path, 'r', encoding='utf-8') as f:
+            raw_sql = f.read()
+    elif os.path.isfile(DEFAULT_SCHEMA_FILE):
+        schema_path = DEFAULT_SCHEMA_FILE
+        logger.debug(f"Loading ClickHouse schema from default file: {schema_path}")
+        with open(schema_path, 'r', encoding='utf-8') as f:
+            raw_sql = f.read()
+    else:
+        logger.warning(f"Schema file '{DEFAULT_SCHEMA_FILE}' not found. Using built-in hybrid schema fallback.")
+        raw_sql = DEFAULT_SCHEMA_FALLBACK
+
+    active_lines = [
+        line for line in raw_sql.splitlines()
+        if not line.lstrip().startswith('--')
+    ]
+    cleaned_sql = "\n".join(active_lines).strip()
+    if not cleaned_sql:
+        raise ValueError(f"Schema SQL is empty (everything commented out?) in {explicit_path or DEFAULT_SCHEMA_FILE}")
+
+    return (
+        cleaned_sql
+        .replace('{db_name}', db_name)
+        .replace('{table_name}', table_name)
+        .replace('{ttl_days}', str(ttl_days))
+    )
+
+
 def cmd_env_from_config(config):
     cmd = ['clickhouse-client']
     if config.get('ch_host'):
@@ -526,10 +591,6 @@ def cmd_env_from_config(config):
 
 
 def ping_clickhouse(config):
-    """
-    Lightweight connectivity check (`SELECT 1`) before re-running heavy conversion on retry.
-    Returns (is_ok, ch_code, err_text).
-    """
     cmd, new_env = cmd_env_from_config(config)
     cmd.extend(['--query', 'SELECT 1'])
     try:
@@ -547,7 +608,8 @@ def ping_clickhouse(config):
 
 def create_db_and_table(config):
     """
-    Creates database and table if missing. Returns (success, is_retryable).
+    Creates database and table if missing using external schema.sql.
+    Returns (success, is_retryable).
     """
     if 'ch_table' not in config or '.' not in config['ch_table']:
         logger.error(f"Invalid or missing 'ch_table' in configuration: {config.get('ch_table')}. Cannot create table.")
@@ -556,32 +618,11 @@ def create_db_and_table(config):
     db_name, table_name = config['ch_table'].split('.', 1)
     ttl_days = config.get('ch_ttl', 365)
 
-    db_create = f"CREATE DATABASE IF NOT EXISTS `{db_name}`;"
-    db_create += f"""
-        CREATE TABLE IF NOT EXISTS `{db_name}`.`{table_name}`
-        (
-            `ts` DateTime DEFAULT 0,
-            `te` DateTime DEFAULT 0,
-            `sa` IPv4,
-            `da` IPv4,
-            `sp` UInt16 DEFAULT 0,
-            `dp` UInt16 DEFAULT 0,
-            `pr` UInt8,
-            `ipkt` UInt64,
-            `ibyt` UInt64,
-            `nsa` IPv4,
-            `in` UInt16 DEFAULT 0,
-            `out` UInt16 DEFAULT 0,
-            `exid` UInt16 DEFAULT 0,
-            `flowsrc` UInt16 DEFAULT 0
-        )
-        ENGINE = MergeTree
-        PARTITION BY toYYYYMMDD(ts)
-        PRIMARY KEY (ts, te, sa, da, dp)
-        ORDER BY (ts, te, sa, da, dp, sp)
-        TTL te + toIntervalDay({ttl_days})
-        SETTINGS index_granularity = 8192;
-    """
+    try:
+        db_create = load_schema_sql(config, db_name, table_name, ttl_days)
+    except Exception as e:
+        logger.error(f"Failed to load schema SQL for {config['ch_table']}: {e}")
+        return False, False
 
     cmd, new_env = cmd_env_from_config(config)
     logger.info(f"Running setup for DB '{db_name}' and table '{table_name}'...")
@@ -685,14 +726,10 @@ def _run_pipe_once(src_file: str, config):
 
 # ------------------------------------------------------------------------------
 def convert(src_file: str, config, status_tracker=None):
-    """
-    Streams an nfcapd file directly into ClickHouse via `nfcapd2rowbin | clickhouse-client FORMAT RowBinary`.
-    Automatically retries with exponential backoff on transient ClickHouse errors (restart/downtime/overload).
-    """
     if not os.path.isfile(src_file):
         raise FileNotFoundError(src_file)
 
-    max_retries = int(config.get('ch_max_retries', 0))  # 0 = infinite retries until success or shutdown
+    max_retries = int(config.get('ch_max_retries', 0))
     initial_delay = float(config.get('ch_retry_initial_delay', 5.0))
     max_delay = float(config.get('ch_retry_max_delay', 60.0))
 
@@ -700,7 +737,6 @@ def convert(src_file: str, config, status_tracker=None):
     while not sig_received:
         attempt += 1
 
-        # На повторных попытках сначала делаем лёгкий SELECT 1, чтобы не гонять zstd впустую
         if attempt > 1:
             ping_ok, ping_code, ping_err = ping_clickhouse(config)
             if not ping_ok:
@@ -723,7 +759,6 @@ def convert(src_file: str, config, status_tracker=None):
                     return None
                 continue
 
-        # Если при старте сервиса ClickHouse был выключен и таблица ещё не проверена
         if not config.get('_table_ready'):
             with _table_init_lock:
                 if not config.get('_table_ready'):
@@ -770,7 +805,6 @@ def convert(src_file: str, config, status_tracker=None):
 
         ch_code = extract_clickhouse_error_code(ch_rc, ch_err_text)
 
-        # Пустой nfcapd-файл (0 flow records): clickhouse-client возвращает Code 108 (NO_DATA_TO_INSERT)
         if ch_code == 108 and "0 flow records" in conv_err_text:
             return {
                 'src': src_file,
@@ -867,6 +901,7 @@ def main():
             'ch_password': args.password,
             'ch_table': db_tbl_default_cli,
             'ch_ttl': 365,
+            'ch_schema_file': args.schema_file,
             'workers': workers,
             'converter_bin': bin_path,
             'converter_threads': args.threads,
@@ -929,6 +964,7 @@ def main():
                 watch_config['ch_user'] = config_parser.get(section, 'ch_user', fallback=None)
                 watch_config['ch_password'] = config_parser.get(section, 'ch_password', fallback=None)
                 watch_config['ch_ttl'] = config_parser.getint(section, 'ch_ttl', fallback=365)
+                watch_config['ch_schema_file'] = args.schema_file or config_parser.get(section, 'ch_schema_file', fallback=None)
                 watch_config['workers'] = config_parser.getint(section, 'workers', fallback=workers)
                 watch_config['ch_secure'] = config_parser.getboolean(section, 'ch_secure', fallback=False)
                 watch_config['ch_verify'] = config_parser.getboolean(section, 'ch_verify', fallback=True)
@@ -983,6 +1019,7 @@ def main():
             'ch_table': db_tbl_default_cli,
             'flowsrc': flowsrc_for_import,
             'ch_ttl': 365,
+            'ch_schema_file': args.schema_file,
             'converter_bin': bin_path,
             'converter_threads': args.threads,
             'ch_max_retries': args.ch_max_retries,
