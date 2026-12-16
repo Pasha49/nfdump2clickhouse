@@ -21,7 +21,7 @@ from watchdog.observers import Observer
 from watchdog.events import RegexMatchingEventHandler
 
 program_name = os.path.basename(__file__)
-VERSION = "0.3.3-rowbin"
+VERSION = "0.3.4-rowbin"
 DEFAULT_CONVERTER_BIN = "/opt/nfcapd2rowbin/nfcapd2rowbin"
 DEFAULT_CONVERTER_THREADS = 4
 DEFAULT_SCHEMA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
@@ -126,6 +126,7 @@ class StatusTracker:
         self.extra_queued = 0
         self.done_ok = 0
         self.done_empty = 0
+        self.done_skipped = 0
         self.done_err = 0
         self.last_result = ""
         self._last_sent_text = ""
@@ -167,13 +168,16 @@ class StatusTracker:
             self.waiting[filepath] = (attempt, next_retry_ts, reason)
         self.update(force=True)
 
-    def on_completed(self, filepath: str, duration: float = None, ok: bool = True, empty: bool = False):
+    def on_completed(self, filepath: str, duration: float = None, ok: bool = True, empty: bool = False, missing: bool = False):
         name = os.path.basename(filepath) if filepath else "?"
         with self._lock:
             self.queued.pop(filepath, None)
             self.waiting.pop(filepath, None)
             self.active.pop(filepath, None)
-            if ok and empty:
+            if missing:
+                self.done_skipped += 1
+                self.last_result = f"{name} (deleted/skipped)"
+            elif ok and empty:
                 self.done_empty += 1
                 self.last_result = f"{name} (empty)"
             elif ok:
@@ -190,10 +194,13 @@ class StatusTracker:
 
     def _build_status_text_locked(self) -> str:
         now = time.time()
+        extra_stats = []
         if self.done_empty > 0:
-            stats = f"Done: {self.done_ok} (empty: {self.done_empty}, err: {self.done_err})"
-        else:
-            stats = f"Done: {self.done_ok} (err: {self.done_err})"
+            extra_stats.append(f"empty: {self.done_empty}")
+        if self.done_skipped > 0:
+            extra_stats.append(f"skipped: {self.done_skipped}")
+        extra_stats.append(f"err: {self.done_err}")
+        stats = f"Done: {self.done_ok} ({', '.join(extra_stats)})"
 
         total_queued = len(self.queued) + self.extra_queued
         parts = []
@@ -266,6 +273,7 @@ class Handler(RegexMatchingEventHandler):
         self.check_interval = float(config.get('stability_check_interval_seconds', 1.0))
 
         self.processing_files = set()
+        self._pending_futures = {}
         self._lock = threading.Lock()
         self._stability_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="stability")
         self._stopped = False
@@ -276,18 +284,41 @@ class Handler(RegexMatchingEventHandler):
 
     def _remove_from_processing(self, filepath, context=""):
         with self._lock:
+            self._pending_futures.pop(filepath, None)
             if filepath in self.processing_files:
                 self.processing_files.remove(filepath)
                 logger.debug(f"Removed {filepath} from processing_files set ({context}).")
 
+    def _cancel_if_pending(self, path, reason="deleted"):
+        fut_to_cancel = None
+        was_checking = False
+        with self._lock:
+            if path in self.processing_files:
+                fut_to_cancel = self._pending_futures.get(path)
+                if fut_to_cancel is None:
+                    self.processing_files.discard(path)
+                    was_checking = True
+
+        if fut_to_cancel is not None:
+            if fut_to_cancel.cancel():
+                logger.info(f"Cancelled queued task ({reason}): {path}")
+        elif was_checking:
+            logger.info(f"Cancelled stability check ({reason}): {path}")
+            if self.status_tracker:
+                self.status_tracker.on_stability_cancel(path)
+
     def completed_callback(self, result, original_source_file):
         total_duration = None
         is_empty = False
+        is_missing = False
         if result:
             total_duration = result.get('total_duration', 0.0)
             is_empty = bool(result.get('empty', False))
+            is_missing = bool(result.get('missing', False))
             stats_line = result.get('stats', '')
-            if is_empty:
+            if is_missing:
+                pass  # warning already logged inside convert()
+            elif is_empty:
                 logger.info(f"Skipped empty: {result['src']} (0 flow records) in {total_duration:.2f}s")
             else:
                 logger.info(f"Completed: {result['src']} in {total_duration:.2f}s")
@@ -306,6 +337,7 @@ class Handler(RegexMatchingEventHandler):
                 duration=total_duration,
                 ok=bool(result),
                 empty=is_empty,
+                missing=is_missing,
             )
 
     def error_callback(self, error, original_source_file):
@@ -315,6 +347,11 @@ class Handler(RegexMatchingEventHandler):
             self.status_tracker.on_completed(original_source_file, ok=False)
 
     def _on_future_done(self, fut, source_file):
+        if fut.cancelled():
+            self._remove_from_processing(source_file, "cancelled")
+            if self.status_tracker:
+                self.status_tracker.on_completed(source_file, duration=0.0, ok=True, missing=True)
+            return
         try:
             res = fut.result()
             self.completed_callback(res, source_file)
@@ -330,6 +367,9 @@ class Handler(RegexMatchingEventHandler):
 
         try:
             while checks_done < self.stability_checks and not self._stopped and not sig_received:
+                with self._lock:
+                    if source_file not in self.processing_files:
+                        return
                 checks_done += 1
                 try:
                     if not os.path.exists(source_file):
@@ -353,15 +393,28 @@ class Handler(RegexMatchingEventHandler):
                         if stable_duration >= self.stability_delay:
                             if self._stopped or sig_received:
                                 return
+
+                            with self._lock:
+                                if source_file not in self.processing_files:
+                                    return
+
                             logger.info(
                                 f"File {os.path.basename(source_file)} is stable for "
                                 f"{stable_duration:.2f}s (>= {self.stability_delay}s). Submitting."
                             )
                             if self.status_tracker:
                                 self.status_tracker.on_queued(source_file)
-                            fut = self.executor.submit(convert, source_file, self.config, self.status_tracker)
+
+                            with self._lock:
+                                if self._stopped or sig_received or source_file not in self.processing_files:
+                                    if self.status_tracker:
+                                        self.status_tracker.on_stability_cancel(source_file)
+                                    return
+                                fut = self.executor.submit(convert, source_file, self.config, self.status_tracker)
+                                self._pending_futures[source_file] = fut
+                                submitted_to_pool = True
+
                             fut.add_done_callback(lambda f, sf=source_file: self._on_future_done(f, sf))
-                            submitted_to_pool = True
                             return
 
                 except FileNotFoundError:
@@ -410,12 +463,18 @@ class Handler(RegexMatchingEventHandler):
                 self.status_tracker.on_stability_cancel(path)
 
     def on_moved(self, event):
-        logger.debug(f'Received moved event - {event.dest_path}')
+        logger.debug(f'Received moved event - {event.src_path} -> {event.dest_path}')
+        if not (self.regexes and re.match(self.regexes[0], event.dest_path)):
+            self._cancel_if_pending(event.src_path, reason="moved away")
         self._schedule_stability_check(event.dest_path, "move")
 
     def on_created(self, event):
         logger.debug(f'Received created event - {event.src_path}')
         self._schedule_stability_check(event.src_path, "create")
+
+    def on_deleted(self, event):
+        logger.debug(f'Received deleted event - {event.src_path}')
+        self._cancel_if_pending(event.src_path, reason="deleted")
 
     def dispatch(self, event):
         try:
@@ -535,10 +594,6 @@ def resolve_converter_bin(path_hint=None):
 
 
 def load_schema_sql(config, db_name: str, table_name: str, ttl_days) -> str:
-    """
-    Loads SQL template from `ch_schema_file` (or default schema.sql next to script),
-    strips `--` comment lines, and substitutes {db_name}, {table_name}, {ttl_days}.
-    """
     explicit_path = config.get('ch_schema_file')
     if explicit_path:
         if not os.path.isfile(explicit_path):
@@ -607,10 +662,6 @@ def ping_clickhouse(config):
 
 
 def create_db_and_table(config):
-    """
-    Creates database and table if missing using external schema.sql.
-    Returns (success, is_retryable).
-    """
     if 'ch_table' not in config or '.' not in config['ch_table']:
         logger.error(f"Invalid or missing 'ch_table' in configuration: {config.get('ch_table')}. Cannot create table.")
         return False, False
@@ -727,7 +778,14 @@ def _run_pipe_once(src_file: str, config):
 # ------------------------------------------------------------------------------
 def convert(src_file: str, config, status_tracker=None):
     if not os.path.isfile(src_file):
-        raise FileNotFoundError(src_file)
+        logger.warning(f"File disappeared before processing (deleted/moved?): {src_file}")
+        return {
+            'src': src_file,
+            'total_duration': 0.0,
+            'stats': '',
+            'empty': False,
+            'missing': True,
+        }
 
     max_retries = int(config.get('ch_max_retries', 0))
     initial_delay = float(config.get('ch_retry_initial_delay', 5.0))
@@ -735,6 +793,16 @@ def convert(src_file: str, config, status_tracker=None):
 
     attempt = 0
     while not sig_received:
+        if not os.path.isfile(src_file):
+            logger.warning(f"File disappeared before attempt #{attempt + 1}: {src_file}")
+            return {
+                'src': src_file,
+                'total_duration': 0.0,
+                'stats': '',
+                'empty': False,
+                'missing': True,
+            }
+
         attempt += 1
 
         if attempt > 1:
@@ -788,6 +856,15 @@ def convert(src_file: str, config, status_tracker=None):
         conv_rc, conv_err_text, ch_rc, ch_err_text, ch_out_text = _run_pipe_once(src_file, config)
 
         if conv_rc != 0:
+            if not os.path.isfile(src_file):
+                logger.warning(f"File disappeared during conversion: {src_file}")
+                return {
+                    'src': src_file,
+                    'total_duration': time.time() - start_attempt,
+                    'stats': '',
+                    'empty': False,
+                    'missing': True,
+                }
             logger.error(f"nfcapd2rowbin failed for {src_file} (Code: {conv_rc}): {conv_err_text}")
             if ch_err_text:
                 logger.error(f"clickhouse-client STDERR: {ch_err_text}")
@@ -801,6 +878,7 @@ def convert(src_file: str, config, status_tracker=None):
                 'total_duration': time.time() - start_attempt,
                 'stats': conv_err_text,
                 'empty': False,
+                'missing': False,
             }
 
         ch_code = extract_clickhouse_error_code(ch_rc, ch_err_text)
@@ -811,6 +889,7 @@ def convert(src_file: str, config, status_tracker=None):
                 'total_duration': time.time() - start_attempt,
                 'stats': conv_err_text,
                 'empty': True,
+                'missing': False,
             }
 
         if ch_code in NON_RETRYABLE_CH_CODES:
@@ -1063,14 +1142,18 @@ def main():
             nonlocal processed_count, failed_count
             ok = False
             empty = False
+            missing = False
             dur = None
             try:
                 res = fut.result()
                 if res:
                     ok = True
                     empty = bool(res.get('empty', False))
+                    missing = bool(res.get('missing', False))
                     dur = res.get('total_duration', 0)
-                    if empty:
+                    if missing:
+                        pass
+                    elif empty:
                         logger.info(f"Skipped empty import: {res.get('src', original_file)} (0 flow records)")
                     else:
                         logger.info(f"Completed import: {res.get('src', original_file)} in {dur:.2f}s")
@@ -1082,7 +1165,7 @@ def main():
             except Exception as err:
                 logger.error(f"Error importing {original_file}: {err}", exc_info=True)
 
-            status_tracker.on_completed(original_file, duration=dur, ok=ok, empty=empty)
+            status_tracker.on_completed(original_file, duration=dur, ok=ok, empty=empty, missing=missing)
             with import_lock:
                 if not ok:
                     failed_count += 1
