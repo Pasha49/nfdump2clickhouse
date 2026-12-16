@@ -21,7 +21,7 @@ from watchdog.observers import Observer
 from watchdog.events import RegexMatchingEventHandler
 
 program_name = os.path.basename(__file__)
-VERSION = "0.3.4-rowbin"
+VERSION = "0.3.5-rowbin"
 DEFAULT_CONVERTER_BIN = "/opt/nfcapd2rowbin/nfcapd2rowbin"
 DEFAULT_CONVERTER_THREADS = 4
 DEFAULT_SCHEMA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql")
@@ -130,6 +130,7 @@ class StatusTracker:
         self.done_err = 0
         self.last_result = ""
         self._last_sent_text = ""
+        self._last_notify_ts = 0.0
         self._last_console_ts = 0.0
 
     def set_extra_queue(self, count: int):
@@ -247,16 +248,22 @@ class StatusTracker:
             text = self._build_status_text_locked()
             now = time.time()
             changed = (text != self._last_sent_text)
-            if not force and not changed and (now - self._last_console_ts < 5.0):
-                return
-            self._last_sent_text = text
+
+            if self.has_systemd_socket:
+                if not force and not changed and (now - self._last_notify_ts < 1.0):
+                    return
+                self._last_sent_text = text
+                self._last_notify_ts = now
+            else:
+                if not force and not changed and (now - self._last_console_ts < 15.0):
+                    return
+                self._last_sent_text = text
+                self._last_console_ts = now
 
         if self.has_systemd_socket:
             sd_notify(f"STATUS={text}")
         else:
-            if changed or force or (time.time() - self._last_console_ts >= 15.0):
-                self._last_console_ts = time.time()
-                logger.info(f"[STATUS] {text}")
+            logger.info(f"[STATUS] {text}")
 
 
 ###############################################################################
@@ -275,7 +282,7 @@ class Handler(RegexMatchingEventHandler):
         self.processing_files = set()
         self._pending_futures = {}
         self._lock = threading.Lock()
-        self._stability_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="stability")
+        self._stability_executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="stability")
         self._stopped = False
 
     def stop(self):
@@ -317,7 +324,7 @@ class Handler(RegexMatchingEventHandler):
             is_missing = bool(result.get('missing', False))
             stats_line = result.get('stats', '')
             if is_missing:
-                pass  # warning already logged inside convert()
+                pass
             elif is_empty:
                 logger.info(f"Skipped empty: {result['src']} (0 flow records) in {total_duration:.2f}s")
             else:
@@ -464,8 +471,8 @@ class Handler(RegexMatchingEventHandler):
 
     def on_moved(self, event):
         logger.debug(f'Received moved event - {event.src_path} -> {event.dest_path}')
-        if not (self.regexes and re.match(self.regexes[0], event.dest_path)):
-            self._cancel_if_pending(event.src_path, reason="moved away")
+        if event.src_path != event.dest_path:
+            self._cancel_if_pending(event.src_path, reason="moved")
         self._schedule_stability_check(event.dest_path, "move")
 
     def on_created(self, event):
@@ -856,6 +863,9 @@ def convert(src_file: str, config, status_tracker=None):
         conv_rc, conv_err_text, ch_rc, ch_err_text, ch_out_text = _run_pipe_once(src_file, config)
 
         if conv_rc != 0:
+            if sig_received:
+                logger.info(f"Conversion interrupted by shutdown signal for {src_file}")
+                return None
             if not os.path.isfile(src_file):
                 logger.warning(f"File disappeared during conversion: {src_file}")
                 return {
@@ -993,7 +1003,11 @@ def main():
             '_table_ready': False,
         })
 
-    if args.c and os.path.isfile(args.c):
+    if args.c:
+        if not os.path.isfile(args.c):
+            sys.stderr.write(f"Error: Configuration file not found: {args.c}\n")
+            sys.exit(2)
+
         config_parser = configparser.ConfigParser()
         config_parser.read(args.c)
 
@@ -1062,7 +1076,7 @@ def main():
         if watches:
             workers_from_config = [w.get('workers') for w in watches if w.get('workers') is not None]
             if workers_from_config:
-                workers = max(1, workers_from_config[0])
+                workers = max(1, max(workers_from_config))
 
     if not logger or not logger.hasHandlers():
         logger = get_logger(logfile=logfile, debug=args.debug)
